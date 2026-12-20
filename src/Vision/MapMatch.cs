@@ -1,0 +1,100 @@
+using System;
+
+namespace GuoGuo
+{
+    // Register two north-up maps of approximately equal scale. Coordinates are
+    // measured in radii. No conversion to metres is assumed.
+    internal sealed class MapMatch
+    {
+        const int Size = 48, R = Size / 2, MaxShift = 20;
+        const int Span = 2 * MaxShift + 1;
+        public readonly double X, Y, Distance;
+        public readonly int Bearing;
+
+        MapMatch(int dx, int dy)
+        {
+            X = (double)dx / R;
+            Y = (double)dy / R;
+            Distance = Math.Sqrt(X * X + Y * Y);
+            Bearing = (360 + (int)Math.Round(180 * Math.Atan2(X, -Y) / Math.PI)) % 360;
+        }
+
+        struct Feature
+        {
+            public int Dx, Dy, ColourX, ColourY, Power;
+        }
+
+        static int Clip(int gradient)
+        {
+            return Math.Max(-24, Math.Min(24, gradient));
+        }
+
+        static Feature[] Texture(MapFrame map)
+        {
+            var result = new Feature[Size * Size];
+            var l = new int[result.Length];
+            var c = new int[result.Length];
+            for (int i = 0; i < result.Length; i++)
+                map.Sample(i % Size, i / Size, Size, out l[i], out c[i]);
+
+            for (int i = 0; i < result.Length; i++)
+            {
+                double x = i % Size + .5 - R, y = i / Size + .5 - R;
+                double r2 = x * x + y * y;
+                // Mask the arrow, rim, north label and very bright HUD icons.
+                if (r2 < 30 || r2 > 350 || l[i] > 209) continue;
+                var f = new Feature {
+                    Dx = Clip(l[i + 1] - l[i - 1]),
+                    Dy = Clip(l[i + Size] - l[i - Size]),
+                    ColourX = Clip(c[i + 1] - c[i - 1]),
+                    ColourY = Clip(c[i + Size] - c[i - Size])
+                };
+                f.Power = f.Dx * f.Dx + f.Dy * f.Dy + f.ColourX * f.ColourX + f.ColourY * f.ColourY;
+                if (f.Power > 8) result[i] = f;
+            }
+            return result;
+        }
+
+        public static MapMatch Find(MapFrame game, MapFrame video)
+        {
+            if (game == null || video == null || game.View < 0 || video.View < 0) return null;
+            var a = Texture(game);
+            var b = Texture(video);
+            var scores = new double[Span * Span];
+            double best = 0;
+            int bx = 0, by = 0;
+            for (int dy = -MaxShift; dy <= MaxShift; dy++)
+            for (int dx = -MaxShift; dx <= MaxShift; dx++)
+            {
+                if (dx * dx + dy * dy > MaxShift * MaxShift) continue;
+                int sumA = 0, sumB = 0, dot = 0, support = 0;
+                int x0 = Math.Max(5, 5 - dx), x1 = Math.Min(Size - 5, Size - 5 - dx);
+                int y0 = Math.Max(5, 5 - dy), y1 = Math.Min(Size - 5, Size - 5 - dy);
+                // A point at video coordinates (x,y) lies at game coordinates
+                // (x+dx,y+dy). Its displacement is also the guide's location.
+                for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++)
+                {
+                    int i = y * Size + x, j = i + dy * Size + dx;
+                    if (a[j].Power == 0 || b[i].Power == 0) continue;
+                    sumA += a[j].Power;
+                    sumB += b[i].Power;
+                    dot += a[j].Dx * b[i].Dx + a[j].Dy * b[i].Dy +
+                           a[j].ColourX * b[i].ColourX + a[j].ColourY * b[i].ColourY;
+                    support++;
+                }
+                if (support < 95 || Math.Min(sumA, sumB) < 24000) continue;
+                double score = dot / Math.Sqrt((double)sumA * sumB);
+                scores[(dy + MaxShift) * Span + dx + MaxShift] = score;
+                if (score > best) { best = score; bx = dx; by = dy; }
+            }
+            if (best < 0.47) return null;
+            // A strong alternative peak indicates repeating or ambiguous terrain.
+            for (int i = 0; i < scores.Length; i++)
+                if (scores[i] > best - 0.09 &&
+                    (Math.Abs(i % Span - MaxShift - bx) > 2 || Math.Abs(i / Span - MaxShift - by) > 2))
+                    return null;
+            return new MapMatch(bx, by);
+        }
+    }
+}
