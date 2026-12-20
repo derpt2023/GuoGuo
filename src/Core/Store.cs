@@ -10,7 +10,7 @@ namespace GuoGuo
     // All positions are relative to the frame, not tied to a specific monitor or resolution.
     internal sealed class MapRegion
     {
-        public double x = 8.7, y = 14.8, size = 19.0;
+        public double x = 8.75, y = 11.57, size = 19.8;
         public void Validate()
         {
             x = Math.Max(0, Math.Min(100, x));
@@ -21,9 +21,9 @@ namespace GuoGuo
 
     internal sealed class Preferences
     {
-        public bool direction = true, radar, immersive, hole = true, dodge;
+        public bool direction = true, radar = false, immersive, hole = true, dodge = false;
         public bool autoPause = true, fade = true, ocr = true, pinned = true;
-        public bool danmaku, dialog, selectOptions, minimize, global;
+        public bool danmaku = false, dialog, selectOptions, minimize = false, global = false;
         public int opacity = 95, chatOpacity = 90, chatSize = 24, chatSpeed = 125;
         public string chatArea = "top";
         public MapRegion gameMap = new MapRegion(), videoMap = new MapRegion();
@@ -52,6 +52,7 @@ namespace GuoGuo
     internal sealed class Library
     {
         public Preferences prefs = new Preferences();
+        public string avatar, gamePath;
         public List<Entry> items = new List<Entry>();
         public int left, top, width, height;
         public Entry Find(string source) { return items.Find(x => x.source == source); }

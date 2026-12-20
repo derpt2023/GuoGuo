@@ -26,7 +26,7 @@ namespace GuoGuo
         [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
-        [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr dest, ref Point to,
+        [DllImport("user32.dll", SetLastError=true)] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr dest, ref Point to,
             ref Size size, IntPtr dc, ref Point from, int key, ref Blend blend, int flags);
         [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
 
@@ -80,7 +80,8 @@ namespace GuoGuo
             Point target = bounds.Location, from = Point.Empty;
             Size size = bounds.Size;
             var blend = new Blend { alpha = 255, format = 1 };
-            UpdateLayeredWindow(Handle, IntPtr.Zero, ref target, ref size, memory, ref from, 0, ref blend, 2);
+            if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref target, ref size, memory, ref from, 0, ref blend, 2))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         }
 
         public void Clear()

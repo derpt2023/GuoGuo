@@ -3,7 +3,8 @@ param(
     [ValidateSet('x64','x86','arm64')] [string]$Arch = 'x64',
     [switch]$Test,
     [switch]$Pack,
-    [switch]$Preview
+    [switch]$Preview,
+    [string]$TestVideo
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -36,24 +37,31 @@ foreach ($name in 'Core','WinForms') {
 Copy-Item "$wv\runtimes\win-$Arch\native\WebView2Loader.dll" $out -Force
 Copy-Item "$wv\LICENSE.txt" "$out\LICENSE-WebView2.txt"
 Copy-Item "$wv\NOTICE.txt" "$out\NOTICE-WebView2.txt"
+Copy-Item 'docs\QuickStart.txt' "$out\QuickStart.txt"
 Copy-Item 'src\UI\*' "$out\UI" -Recurse -Force
 $platform = if ($Arch -eq 'arm64') { 'anycpu' } else { $Arch }
 $options = @('/nologo','/optimize+','/utf8output','/codepage:65001',"/platform:$platform",'/warn:4')
+$options += '/resource:src\Player\bridge.js,GuoGuo.Player.bridge.js'
 $source = (Get-ChildItem -Path src -Filter '*.cs' -Recurse).FullName
 & "$fx\csc.exe" @options /target:winexe "/out:$out\GuoGuo.exe" /win32manifest:src\app.manifest /win32icon:src\UI\guoguo.ico @references @source
 if ($LASTEXITCODE) { throw 'Build failed' }
 Write-Host "Built $out\GuoGuo.exe"
-if ($Test -or $Preview) {
+if ($Test -or $Preview -or $TestVideo) {
     $testFiles = (Get-ChildItem tests -Filter '*.cs').FullName
     & "$fx\csc.exe" @options /target:exe /main:GuoGuo.Checks "/out:$out\Checks.exe" /win32manifest:src\app.manifest @references @source @testFiles
     if ($LASTEXITCODE) { throw 'Test compilation failed' }
     if ($Test) { & "$out\Checks.exe"; if ($LASTEXITCODE) { throw 'Tests failed' } }
     if ($Preview) { & "$out\Checks.exe" --preview; if ($LASTEXITCODE) { throw 'Preview failed' } }
+    if ($TestVideo) {
+        if (!$TestVideo.StartsWith('https://')) { $TestVideo = (Resolve-Path -LiteralPath $TestVideo).Path }
+        & "$out\Checks.exe" $TestVideo
+        if ($LASTEXITCODE) { throw 'Playback checks failed' }
+    }
     Remove-Item -LiteralPath "$out\Checks.exe"
 }
 if ($Pack) {
     $zip = "$PSScriptRoot\dist\GuoGuo_0.1.0_windows-$Arch.zip"
-    $files = 'GuoGuo.exe','UI','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','LICENSE-WebView2.txt','NOTICE-WebView2.txt' | ForEach-Object { "$out\$_" }
+    $files = 'GuoGuo.exe','UI','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','LICENSE-WebView2.txt','NOTICE-WebView2.txt','QuickStart.txt' | ForEach-Object { "$out\$_" }
     Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
     Get-FileHash $zip
 }

@@ -19,17 +19,17 @@ namespace GuoGuo
     {
         public static Rectangle Locate(Size size, MapRegion region)
         {
-            int d = Math.Max(1, Math.Min(size.Width, (int)(region.size * size.Height / 100)));
+            int d = Math.Max(1, Math.Min(size.Width, (int)Math.Round(region.size * size.Height / 100)));
             return new Rectangle(
-                Math.Max(0, Math.Min(size.Width - d, (int)(size.Width * region.x / 100) - d / 2)),
-                Math.Max(0, Math.Min(size.Height - d, (int)(size.Height * region.y / 100) - d / 2)), d, d);
+                Math.Max(0, Math.Min(size.Width - d, (int)Math.Round(size.Width * region.x / 100) - d / 2)),
+                Math.Max(0, Math.Min(size.Height - d, (int)Math.Round(size.Height * region.y / 100) - d / 2)), d, d);
         }
 
         public static Bitmap CopyMap(Rectangle frame, MapRegion region)
         {
             Rectangle box = Locate(frame.Size, region);
             box.Offset(frame.Location);
-            Bitmap b = new Bitmap(box.Width, box.Height);
+            Bitmap b = new Bitmap(box.Width, box.Height, PixelFormat.Format32bppRgb);
             try
             {
                 using (Graphics g = Graphics.FromImage(b))

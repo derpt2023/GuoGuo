@@ -1,14 +1,26 @@
 (() => {
   if (top !== window) return;
   const bridge = window.chrome.webview;
-  const send = payload => bridge.postMessage(payload);
-  const trim = x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 250);
+  const send = (payload) => bridge.postMessage(payload);
+  const trim = (x) =>
+    String(x || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 250);
   const live = location.hostname === 'live.bilibili.com';
   const local = location.protocol === 'file:';
-  let mode = 'focus', resume = 0, started = false, video = null, fitted = null;
-  let previous = '', style, lastStatus = '';
-  const player = '.bpx-player-video-area, .bpx-player-container, .bilibili-player, .bilibili-live-player-video-area, #live-player, #bilibili-player';
-  const captions = '.bili-subtitle-x-subtitle-panel-major-group,.bili-subtitle-x-subtitle-panel-minor-group,.bpx-player-subtitle-panel-text,.subtitle-item-text';
+  let mode = 'focus',
+    resume = 0,
+    started = false,
+    video = null,
+    fitted = null;
+  let previous = '',
+    style,
+    lastStatus = '';
+  const player =
+    '.bpx-player-video-area, .bpx-player-container, .bilibili-player, .bilibili-live-player-video-area, #live-player, #bilibili-player';
+  const captions =
+    '.bili-subtitle-x-subtitle-panel-major-group,.bili-subtitle-x-subtitle-panel-minor-group,.bpx-player-subtitle-panel-text,.subtitle-item-text';
   const styles = [
     'html[data-gg],html[data-gg] body{margin:0!important;overflow:hidden!important;background:#000!important}',
     '[data-gg-parent]{transform:none!important;filter:none!important;contain:none!important;overflow:visible!important;perspective:none!important;clip-path:none!important}',
@@ -17,14 +29,14 @@
     '[data-gg-fit] video{object-fit:contain!important}',
     'html[data-gg=immersive] *{visibility:hidden!important}',
     'html[data-gg=immersive] video[data-gg-fit]{visibility:visible!important;pointer-events:none!important}',
-    'html[data-gg=immersive] video::-webkit-media-controls{display:none!important}'
+    'html[data-gg=immersive] video::-webkit-media-controls{display:none!important}',
   ].join('\n');
 
   function fit() {
-    const target = !video || mode === 'page' ? null :
-      mode === 'immersive' ? video : (video.closest(player) || video);
+    const target =
+      !video || mode === 'page' ? null : mode === 'immersive' ? video : video.closest(player) || video;
     if (target === fitted && (!target || document.documentElement.dataset.gg === mode)) return;
-    document.querySelectorAll('[data-gg-parent],[data-gg-fit]').forEach(node => {
+    document.querySelectorAll('[data-gg-parent],[data-gg-fit]').forEach((node) => {
       node.removeAttribute('data-gg-parent');
       node.removeAttribute('data-gg-fit');
     });
@@ -47,15 +59,15 @@
 
   function detect() {
     const all = [...document.querySelectorAll('video')];
-    const score = v => (v.paused ? 0 : 1e7) + (v.closest(player) ? 1e6 : 0) + v.clientWidth * v.clientHeight;
-    video = all.sort((a,b) => score(b) - score(a))[0] || null;
+    const score = (v) => (v.paused ? 0 : 1e7) + (v.closest(player) ? 1e6 : 0) + v.clientWidth * v.clientHeight;
+    video = all.sort((a, b) => score(b) - score(a))[0] || null;
     fit();
   }
 
   function activeText() {
     for (const track of video.textTracks) {
       if (track.mode === 'showing' && track.activeCues?.length) {
-        const text = Array.from(track.activeCues, x => x.text).join(' ');
+        const text = Array.from(track.activeCues, (x) => x.text).join(' ');
         if (text) return trim(text);
       }
     }
@@ -71,8 +83,14 @@
     if (!v || !v.videoWidth || !v.videoHeight || !innerWidth || !innerHeight) return null;
     const b = v.getBoundingClientRect();
     const k = Math.min(b.width / v.videoWidth, b.height / v.videoHeight);
-    const w = v.videoWidth * k, h = v.videoHeight * k;
-    return [(b.left + (b.width - w) / 2) / innerWidth, (b.top + (b.height - h) / 2) / innerHeight, w / innerWidth, h / innerHeight];
+    const w = v.videoWidth * k,
+      h = v.videoHeight * k;
+    return [
+      (b.left + (b.width - w) / 2) / innerWidth,
+      (b.top + (b.height - h) / 2) / innerHeight,
+      w / innerWidth,
+      h / innerHeight,
+    ];
   }
 
   function editing() {
@@ -82,11 +100,12 @@
 
   function play() {
     const requested = video;
-    requested.play().catch(error => {
+    requested.play().catch((error) => {
       // Site code may replace a pending play request with its own muted autoplay.
-      if (error.name === 'NotAllowedError') setTimeout(() => {
-        if (requested === video && video.paused && !video.currentTime) send({kind:'blocked'});
-      }, 1500);
+      if (error.name === 'NotAllowedError')
+        setTimeout(() => {
+          if (requested === video && video.paused && !video.currentTime) send({ kind: 'blocked' });
+        }, 1500);
     });
   }
 
@@ -98,10 +117,16 @@
       if (video.paused && !video.ended) play();
     }
     const info = {
-      kind:'progress', title:trim(document.title), seconds:video?.currentTime || 0,
-      speed:video?.playbackRate || 1, playing:!!video && !video.paused, muted:!!video?.muted,
-      editing:editing(), viewport:viewport(video), error:video?.error?.code || 0,
-      caption:video ? activeText() : ''
+      kind: 'progress',
+      title: trim(document.title),
+      seconds: video?.currentTime || 0,
+      speed: video?.playbackRate || 1,
+      playing: !!video && !video.paused,
+      muted: !!video?.muted,
+      editing: editing(),
+      viewport: viewport(video),
+      error: video?.error?.code || 0,
+      caption: video ? activeText() : '',
     };
     const status = JSON.stringify(info);
     if (status !== lastStatus) {
@@ -110,7 +135,7 @@
     }
   }
 
-  bridge.addEventListener('message', ({data}) => {
+  bridge.addEventListener('message', ({ data }) => {
     if (data.mode) {
       mode = data.mode;
       if (data.resume > 0 && !started) resume = data.resume;
@@ -118,13 +143,22 @@
     }
     if (!video) return;
     switch (data.action) {
-      case 'toggle': video.paused ? play() : video.pause(); break;
-      case 'pause': video.pause(); break;
-      case 'mute': video.muted = !video.muted; break;
+      case 'toggle':
+        video.paused ? play() : video.pause();
+        break;
+      case 'pause':
+        video.pause();
+        break;
+      case 'mute':
+        video.muted = !video.muted;
+        break;
       case 'back':
       case 'forward':
         if (!live && Number.isFinite(video.duration))
-          video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + (data.action === 'back' ? -5 : 5)));
+          video.currentTime = Math.min(
+            video.duration,
+            Math.max(0, video.currentTime + (data.action === 'back' ? -5 : 5))
+          );
         break;
       case 'speed': {
         const cycle = [1, 1.25, 1.5, 2, 0.75];
@@ -136,31 +170,54 @@
   });
 
   function watchChat() {
-    const rows = '.chat-item.danmaku-item,.chat-item[data-danmaku],.danmaku-item[data-danmaku]';
+    const rows =
+      '.chat-item.danmaku-item,.chat-item[data-danmaku],.danmaku-item[data-danmaku],.chat-items [data-danmaku],.web-player-danmaku .bili-danmaku-x-dm';
     const seen = new WeakMap();
-    const read = node => {
-      const value = trim(node.getAttribute('data-danmaku') ||
-        node.querySelector('.danmaku-item-right, .danmaku-item-text, .danmaku-content')?.textContent);
+    let lastChat = -Infinity;
+    const read = (node) => {
+      const onScreen = node.matches('.bili-danmaku-x-dm');
+      // The list and the player can both show the same comment. Use the
+      // on-screen copy only if the chat list has been silent for a while.
+      if (onScreen && performance.now() - lastChat < 10000) return;
+      const value = trim(
+        node.getAttribute('data-danmaku') ||
+          (onScreen
+            ? node.textContent
+            : node.querySelector(
+                '.danmaku-item-right, .danmaku-item-text, .danmaku-content, .chat-item-danmaku'
+              )?.textContent)
+      );
       if (!value || seen.get(node) === value) return;
       seen.set(node, value);
-      send({kind:'chat', text:value});
+      if (!onScreen) lastChat = performance.now();
+      send({ kind: 'chat', text: value });
     };
-    const observer = new MutationObserver(records => {
-      for (const record of records) for (const node of record.addedNodes) {
-        const row = (node.nodeType === 1 ? node : node.parentElement)?.closest(rows);
-        if (row) read(row);
-        else if (node.nodeType === 1) node.querySelectorAll(rows).forEach(read);
-      }
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.type === 'childList' ? record.addedNodes : [record.target]) {
+          const row = (node.nodeType === 1 ? node : node.parentElement)?.closest(rows);
+          if (row) read(row);
+          else if (node.nodeType === 1) node.querySelectorAll(rows).forEach(read);
+        }
     });
-    observer.observe(document.body, {childList:true, subtree:true});
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: ['data-danmaku'],
+    });
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
-    send({kind:'ready'});
-    if (live && document.body) watchChat();
-    document.addEventListener('focusin', () => send({kind:'editing', editing:editing()}));
-    document.addEventListener('focusout', () => send({kind:'editing', editing:false}));
-    setInterval(update, 220);
-    setInterval(detect, 1500);
-  }, {once:true});
+  document.addEventListener(
+    'DOMContentLoaded',
+    () => {
+      send({ kind: 'ready' });
+      if (live && document.body) watchChat();
+      document.addEventListener('focusin', () => send({ kind: 'editing', editing: editing() }));
+      document.addEventListener('focusout', () => send({ kind: 'editing', editing: false }));
+      setInterval(update, 220);
+      setInterval(detect, 1500);
+    },
+    { once: true }
+  );
 })();

@@ -1,212 +1,565 @@
 'use strict';
-const $ = s => document.querySelector(s);
-const esc = value => String(value??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[x]);
-const send = (action, value='') => window.chrome.webview.postMessage({action, value});
-const pages = {home:'跑图首页',library:'攻略库',tools:'跑图辅助',keys:'快捷键',settings:'偏好设置',help:'使用指南'};
-const features = {
-  direction:['方向提醒','小地图转向提示'],
-  radar:['主播雷达','追踪视频中的位置'],
-  immersive:['沉浸模式','隐藏边框与鼠标穿透'],
-  autoPause:['字幕暂停','清怪后自动暂停'],
-  danmaku:['弹幕投射','弹幕自动避让'],
-  dialog:['自动对话','允许快捷键启用']
+const $ = (s) => document.querySelector(s);
+const esc = (value) =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x]
+  );
+const send = (action, value = '') => window.chrome.webview.postMessage({ action, value });
+const pages = {
+  home: '跑图首页',
+  library: '攻略库',
+  tools: '跑图辅助',
+  keys: '快捷键',
+  settings: '偏好设置',
+  help: '使用指南',
 };
-const keyNames = {toggle:'播放 / 暂停',back:'快退',forward:'快进',speed:'切换倍速',visibility:'显示 / 隐藏',immersive:'沉浸模式',dialog:'自动对话',mute:'静音',stop:'紧急停止'};
-const navButton = id => '<button class="nav" data-page="'+id+'">'+icon(id)+pages[id]+'</button>';
-$('#nav').innerHTML = ['home','library'].map(navButton).join('')+'<div class="sep"></div>'+['tools','keys'].map(navButton).join('');
-$('#footnav').innerHTML = ['settings','help'].map(navButton).join('');
-$('#windows').innerHTML = ['min','max','close'].map((a,i)=>'<button title="'+['最小化','最大化 / 还原','退出锅锅'][i]+'" data-act="'+a+'">'+icon(a,16)+'</button>').join('');
-let page='home', tab='history', group='visual', draft='', data, live={}, prefs, toastTimer;
-function toast(msg){
-  $('#toast').textContent=msg;
+const features = {
+  direction: ['方向提醒', '小地图转向提示'],
+  radar: ['主播雷达', '追踪视频中的位置'],
+  immersive: ['沉浸模式', '隐藏边框与鼠标穿透'],
+  autoPause: ['字幕暂停', '清怪后自动暂停'],
+  danmaku: ['弹幕投射', '弹幕自动避让'],
+  dialog: ['自动对话', '允许快捷键启用'],
+};
+const keyNames = {
+  toggle: '播放 / 暂停',
+  back: '快退',
+  forward: '快进',
+  speed: '切换倍速',
+  visibility: '显示 / 隐藏',
+  immersive: '沉浸模式',
+  dialog: '自动对话',
+  mute: '静音',
+  stop: '紧急停止',
+};
+const navButton = (id) => '<button class="nav" data-page="' + id + '">' + icon(id) + pages[id] + '</button>';
+$('#nav').innerHTML =
+  ['home', 'library'].map(navButton).join('') +
+  '<div class="sep"></div>' +
+  ['tools', 'keys'].map(navButton).join('');
+$('#footnav').innerHTML = ['settings', 'help'].map(navButton).join('');
+$('#windows').innerHTML = ['min', 'max', 'close']
+  .map(
+    (a, i) =>
+      '<button title="' +
+      ['最小化', '最大化 / 还原', '退出锅锅'][i] +
+      '" data-act="' +
+      a +
+      '">' +
+      icon(a, 16) +
+      '</button>'
+  )
+  .join('');
+let page = 'home',
+  tab = 'history',
+  group = 'visual',
+  draft = '',
+  data,
+  live = {},
+  prefs,
+  toastTimer;
+function toast(msg) {
+  $('#toast').textContent = msg;
   $('#toast').classList.add('visible');
   clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),4000);
+  toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 4000);
 }
-const btn=(a,label,logo='',cls='secondary',value='')=>`<button class="${cls}" data-act="${a}" data-value="${esc(value)}">${logo?icon(logo,16):''}${label}</button>`;
-const mini=(a,title,logo,value='',cls='')=>`<button class="mini ${cls}" title="${esc(title)}" aria-label="${esc(title)}" data-act="${a}" data-value="${esc(value)}">${icon(logo,19)}</button>`;
-const header=(title,more='')=>`<div class="section-head"><h2>${title}</h2>${more}</div>`;
-const block=(title,body,more='')=>`<div>${header(title,more)}<div class="card">${body}</div></div>`;
-const row=(title,desc,controls='')=>`<div class="row"><div class="grow"><h3>${title}</h3>${desc?'<p>'+desc+'</p>':''}</div>${controls}</div>`;
-const sw=(name,label)=>`<button class="mini" role="switch" aria-label="${label}" aria-checked="${!!prefs[name]}" data-toggle="${name}"><span class="switch"></span></button>`;
-const option=(name,title,desc='')=>row(title,desc,sw(name,title));
-const slider=(name,title,min,max,suffix,desc='')=>row(title,desc,`<input type="range" aria-label="${title}" min="${min}" max="${max}" data-field="${name}" value="${prefs[name]}"><output data-unit="${suffix}">${prefs[name]}${suffix}</output>`);
-const tabs=(list,current)=>'<div class="tabs">'+Object.entries(list).map(([id,label])=>btn('tab',label,'',current===id?'active':'',id)).join('')+'</div>';
-const keyLabel=name=>esc((prefs.keys[name]||'未绑定').split(/[,，]/)[0]);
-function clock(seconds){
- const t = Math.floor(seconds||0), two=x=>('0'+x).slice(-2);
- return (t>=3600?Math.floor(t/3600)+':':'')+two(Math.floor(t%3600/60))+':'+two(t%60);
+const btn = (a, label, logo = '', cls = 'secondary', value = '') =>
+  `<button class="${cls}" data-act="${a}" data-value="${esc(value)}">${logo ? icon(logo, 16) : ''}${label}</button>`;
+const mini = (a, title, logo, value = '', cls = '') =>
+  `<button class="mini ${cls}" title="${esc(title)}" aria-label="${esc(title)}" data-act="${a}" data-value="${esc(value)}">${icon(logo, 19)}</button>`;
+const header = (title, more = '') => `<div class="section-head"><h2>${title}</h2>${more}</div>`;
+const block = (title, body, more = '') => `<div>${header(title, more)}<div class="card">${body}</div></div>`;
+const row = (title, desc, controls = '') =>
+  `<div class="row"><div class="grow"><h3>${title}</h3>${desc ? '<p>' + desc + '</p>' : ''}</div>${controls}</div>`;
+const sw = (name, label) =>
+  `<button class="mini" role="switch" aria-label="${label}" aria-checked="${!!prefs[name]}" data-toggle="${name}"><span class="switch"></span></button>`;
+const option = (name, title, desc = '') => row(title, desc, sw(name, title));
+const slider = (name, title, min, max, suffix, desc = '') =>
+  row(
+    title,
+    desc,
+    `<input type="range" aria-label="${title}" min="${min}" max="${max}" data-field="${name}" value="${prefs[name]}"><output data-unit="${suffix}">${prefs[name]}${suffix}</output>`
+  );
+const tabs = (list, current) =>
+  '<div class="tabs">' +
+  Object.entries(list)
+    .map(([id, label]) => btn('tab', label, '', current === id ? 'active' : '', id))
+    .join('') +
+  '</div>';
+const keyLabel = (name) => esc((prefs.keys[name] || '未绑定').split(/[,，]/)[0]);
+function clock(seconds) {
+  const t = Math.floor(seconds || 0),
+    two = (x) => ('0' + x).slice(-2);
+  return (t >= 3600 ? Math.floor(t / 3600) + ':' : '') + two(Math.floor((t % 3600) / 60)) + ':' + two(t % 60);
 }
-function record(item,index,home=false){
- const playing=item.source===data.playing;
- const time=playing?'<span id="clock">'+clock(item.seconds)+'</span>':clock(item.seconds);
- return `<div class="row"><div class="badge">${icon(playing?'video':'history',23)}</div>
- <div class="grow"><button class="ell" title="${esc(item.source)}" data-act="open" data-value="${index}"><b>${esc(item.title||item.source)}</b></button>
- <p>${playing?'正在播放 · ':esc(item.date)+' · '}${time}</p></div>
- ${mini('favorite',item.favorite?'取消收藏':'收藏攻略','star',index,item.favorite?'star on':'star')}
- ${playing?mini('command','快退','back','back')+mini('command','播放 / 暂停','autoPause','toggle')+mini('command','快进','forward','forward')+btn('focus','显示浮窗','eye'):btn('open','继续播放','play','secondary',index)}
- ${home?'':mini('remove','移除记录','close',index)}</div>`;
+function record(item, index, home = false) {
+  const playing = item.source === data.playing;
+  const time = playing ? '<span id="clock">' + clock(item.seconds) + '</span>' : clock(item.seconds);
+  return `<div class="row"><div class="badge">${icon(playing ? 'video' : 'history', 23)}</div>
+ <div class="grow"><button class="ell" title="${esc(item.source)}" data-act="open" data-value="${index}"><b${playing ? ' id="playing-title"' : ''}>${esc(item.title || item.source)}</b></button>
+ <p>${playing ? '正在播放 · ' : esc(item.date) + ' · '}${time}</p></div>
+ ${mini('favorite', item.favorite ? '取消收藏' : '收藏攻略', 'star', index, item.favorite ? 'star on' : 'star')}
+ ${playing ? mini('command', '快退', 'back', 'back') + mini('command', '播放 / 暂停', 'autoPause', 'toggle') + mini('command', '快进', 'forward', 'forward') + btn('focus', '显示浮窗', 'eye') : btn('open', '继续播放', 'play', 'secondary', index)}
+ ${home ? '' : mini('remove', '移除记录', 'close', index)}</div>`;
 }
-function home(){
- const hero=`<div class="hero"><div>
+function home() {
+  const hero = `<div class="hero"><div>
   <h2>今天去哪儿跑图？</h2>
   <p>打开攻略视频，边看边探索提瓦特。</p>
-  <form class="source" id="source">${icon('link',18)}
+  <form class="source" id="source">${icon('link', 18)}
   <input id="url" aria-label="攻略视频地址" autocomplete="off" value="${esc(draft)}" placeholder="粘贴 B 站链接、BV 号或直播间地址">
-  <button class="primary">${icon('play',15)}开始跑图</button></form>
-  <div class="actions">${btn('local','本地视频','file','text')}${btn('subtitles','导入字幕','clipboard','text')}${data.playing?btn('favorite',data.items[0].favorite?'已收藏':'收藏当前','star','text',0):''}</div>
+  <button class="primary">${icon('play', 15)}开始跑图</button></form>
+  <div class="actions">${btn('local', '本地视频', 'file', 'text')}${btn('subtitles', '导入字幕', 'clipboard', 'text')}${data.gamePath ? btn('startGame', '启动原神', 'play', 'text') : ''}</div>
  </div></div>`;
- const tiles=Object.entries(features).map(([id,[label,desc]])=>`<button class="tile" data-toggle="${id}" role="switch" aria-checked="${!!prefs[id]}">
- <div class="badge ${id}">${icon(id,23)}</div><div><h3>${label}</h3><p>${id==='dialog'&&prefs.dialog?'在游戏按 '+keyLabel('dialog')+' 启动':desc}</p></div>
- <span class="switch"></span></button>`).join('');
- let last=data.items[0];
- return hero+'<div>'+header('常用功能',btn('page','全部设置 '+icon('next',14),'','text','tools'))+'<div class="tiles">'+tiles+'</div></div>'+
- (last?block('最近播放',record(last,0,true),btn('page','攻略库 '+icon('next',14),'','text','library')):
- block('快捷操作',`<div class="row quick">${['toggle','back','forward','speed','visibility','immersive'].map(k=>'<span><kbd>'+keyLabel(k)+'</kbd>'+keyNames[k]+'</span>').join('')}</div>`,btn('page','自定义快捷键 '+icon('next',14),'','text','keys')));
+  const tiles = Object.entries(features)
+    .map(
+      ([
+        id,
+        [label, desc],
+      ]) => `<button class="tile" data-toggle="${id}" role="switch" aria-checked="${!!prefs[id]}">
+ <div class="badge ${id}">${icon(id, 23)}</div><div><h3>${label}</h3><p>${id === 'dialog' && prefs.dialog ? '在游戏按 ' + keyLabel('dialog') + ' 启动' : desc}</p></div>
+ <span class="switch"></span></button>`
+    )
+    .join('');
+  let last = data.items[0];
+  return (
+    hero +
+    '<div>' +
+    header('常用功能', btn('page', '全部设置 ' + icon('next', 14), '', 'text', 'tools')) +
+    '<div class="tiles">' +
+    tiles +
+    '</div></div>' +
+    (last
+      ? block(
+          '最近播放',
+          record(last, 0, true),
+          btn('page', '攻略库 ' + icon('next', 14), '', 'text', 'library')
+        )
+      : block(
+          '快捷操作',
+          `<div class="row quick">${['toggle', 'back', 'forward', 'speed', 'visibility', 'immersive'].map((k) => '<span><kbd>' + keyLabel(k) + '</kbd>' + keyNames[k] + '</span>').join('')}</div>`,
+          btn('page', '自定义快捷键 ' + icon('next', 14), '', 'text', 'keys')
+        ))
+  );
 }
-function library(){
- const filtered=data.items.map((r,i)=>({...r,i})).filter(r=>tab==='history'||r.favorite);
- return tabs({history:'播放历史',saved:'我的收藏'},tab)+(filtered.length?
- '<div class="card">'+filtered.map(r=>record(r,r.i)).join('')+'</div>'+
- (tab==='history'?'<div class="actions">'+btn('clear','清除未收藏的记录','','ghost')+'</div>':''):
- '<div class="card empty">'+icon(tab==='history'?'history':'star',36)+'<p>'+(tab==='history'?'还没有播放记录':'播放攻略后，点星标即可收藏')+'</p>'+btn('page','去打开攻略','play','primary','home')+'</div>');
+function library() {
+  const filtered = data.items.map((r, i) => ({ ...r, i })).filter((r) => tab === 'history' || r.favorite);
+  return (
+    tabs({ history: '播放历史', saved: '我的收藏' }, tab) +
+    (filtered.length
+      ? '<div class="card">' +
+        filtered.map((r) => record(r, r.i)).join('') +
+        '</div>' +
+        (tab === 'history'
+          ? '<div class="actions">' + btn('clear', '清除未收藏的记录', '', 'ghost') + '</div>'
+          : '')
+      : '<div class="card empty">' +
+        icon(tab === 'history' ? 'history' : 'star', 36) +
+        '<p>' +
+        (tab === 'history' ? '还没有播放记录' : '播放攻略后，点星标即可收藏') +
+        '</p>' +
+        btn('page', '去打开攻略', 'play', 'primary', 'home') +
+        '</div>')
+  );
 }
-function mapRegion(which,title){
- return row(title,'中心横坐标、纵坐标和直径，单位为 %',Object.keys({x:1,y:1,size:1}).map((k,i)=>
- '<label class="controls">'+['X','Y','直径'][i]+'<input class="field short" type="number" step=".1" min="0" max="100" value="'+prefs[which][k]+'" data-field="'+which+'.'+k+'"></label>').join(''));
+function mapRegion(which, title) {
+  return row(
+    title,
+    '中心横坐标、纵坐标和直径，单位为 %',
+    Object.keys({ x: 1, y: 1, size: 1 })
+      .map(
+        (k, i) =>
+          '<label class="controls">' +
+          ['X', 'Y', '直径'][i] +
+          '<input class="field short" type="number" step=".1" min="0" max="100" value="' +
+          prefs[which][k] +
+          '" data-field="' +
+          which +
+          '.' +
+          k +
+          '"></label>'
+      )
+      .join('')
+  );
 }
-function tools(){
- const top=tabs({visual:'方向与雷达',window:'悬浮窗',captions:'字幕与战斗',chat:'弹幕投射',talk:'自动对话'},group);
- if(group==='visual')return top+
- block('小地图导航',option('direction','方向提醒','读取小地图的箭头、视野和字幕，在圆周上提示转向。')+option('radar','主播雷达','对比游戏和视频小地图，用屏幕边缘标记提示相对位置。')+
- '<div class="meta" id="vision"></div>',btn('preview','投影预览','eye'))+
- block('区域校准',mapRegion('gameMap','游戏小地图')+mapRegion('videoMap','攻略小地图')+
- '<div class="meta">以画面左上角为原点，X 按宽度计算，Y 和直径按高度计算。建议两侧都锁定北向。开启预览可检查游戏圆周，视频校准可在播放时取帧。</div>',btn('resetMaps','恢复默认','','ghost'))+
- '<div class="actions">'+btn('calibrate','校准视频小地图','radar')+'</div><div id="calibration"></div>';
- if(group==='window')return top+block('悬浮播放',option('pinned','窗口置顶')+slider('opacity','窗口不透明度',15,100,'%')+
- option('immersive','沉浸模式','只显示视频，点击穿透到下方窗口。按 '+keyLabel('immersive')+' 退出。')+
- option('hole','光标挖孔','鼠标进入浮窗时，在光标周围留出圆形区域。')+
- option('dodge','跳到对角','光标进入时将浮窗移到屏幕对角。')+option('fade','战斗半透明','出现清怪提示后暂时降低窗口不透明度。'));
- if(group==='captions')return top+block('字幕识别',option('autoPause','字幕自动暂停','先识别到清怪或打怪，三分钟内再出现开宝箱或拿奖励时暂停。')+
- option('ocr','读取画面内嵌字幕','使用 Windows 中文 OCR 识别画面下方。可关闭以节省资源。')+
- row('本地字幕','播放视频后可加载与时间轴对应的字幕文件。',btn('subtitles','导入字幕','file'))+
- '<div class="meta" id="caption"></div>')+block('测试字幕规则',row('输入一句攻略字幕','测试会实际触发暂停和半透明。')+
- '<div class="row"><input class="field chatbox" id="cue" maxlength="120" placeholder="试试「左转清怪，开宝箱」">'+btn('cue','测试','','primary')+'</div>');
- if(group==='chat')return top+block('直播间弹幕',option('danmaku','投射弹幕','从浮窗中的直播页面获取弹幕，自动避让小地图、雷达和浮窗。')+
- row('显示区域','','<select data-field="chatArea" aria-label="显示区域">'+Object.entries({top:'屏幕上方',bottom:'屏幕下方',full:'整个屏幕'}).map(([value,label])=>'<option value="'+value+'" '+(value===prefs.chatArea?'selected':'')+'>'+label+'</option>').join('')+'</select>')+
- slider('chatOpacity','不透明度',10,100,'%')+slider('chatSize','字号',14,54,' px')+slider('chatSpeed','滚动速度',50,360,' px/s'),btn('preview','投影预览','eye'));
- return top+'<div class="note warn">自动对话会向游戏发送实际点击。识别可能出错，选项可能影响剧情或账号。请确认游戏规则并自行判断风险，使用时请留意画面。</div>'+
- block('对话辅助',option('dialog','允许启用自动对话','仅在原神或星穹铁道前台按 '+keyLabel('dialog')+' 开始或停止，切换窗口后自动停止。')+
- option('selectOptions','自动选择普通选项','允许程序选择识别出的靠上选项，默认关闭。')+
- '<div class="meta" id="talk"></div>')+'<div class="note">遇到误操作，按 <kbd>'+keyLabel('stop')+'</kbd> 紧急停止。</div>';
+function tools() {
+  const top = tabs(
+    { visual: '方向与雷达', window: '悬浮窗', captions: '字幕与战斗', chat: '弹幕投射', talk: '自动对话' },
+    group
+  );
+  if (group === 'visual')
+    return (
+      top +
+      block(
+        '小地图导航',
+        option('direction', '方向提醒', '读取小地图的箭头、视野和字幕，在圆周上提示转向。') +
+          option('radar', '主播雷达', '对比游戏和视频小地图，用屏幕边缘标记提示相对位置。') +
+          '<div class="meta" id="vision"></div>',
+        btn('preview', '投影预览', 'eye')
+      ) +
+      block(
+        '区域校准',
+        mapRegion('gameMap', '游戏小地图') +
+          mapRegion('videoMap', '攻略小地图') +
+          '<div class="meta">以画面左上角为原点，X 按宽度计算，Y 和直径按高度计算。建议两侧都锁定北向。</div>',
+        '<div class="actions">' +
+          btn('controllerMaps', '手柄布局', '', 'ghost') +
+          btn('resetMaps', '恢复默认', '', 'ghost') +
+          btn('calibrate', '校准视频小地图', 'radar') +
+          '</div>'
+      ) +
+      '<div id="calibration"></div>' +
+      block(
+        '雷达头像',
+        row(
+          '主播徽章',
+          data.hasAvatar ? '已使用自定义头像' : '可导入正方形图片作为雷达头像。',
+          btn('avatar', '选择图片', 'file') +
+            (data.hasAvatar ? btn('restoreAvatar', '恢复默认', '', 'ghost') : '')
+        )
+      )
+    );
+  if (group === 'window')
+    return (
+      top +
+      block(
+        '悬浮播放',
+        option('pinned', '窗口置顶') +
+          slider('opacity', '窗口不透明度', 15, 100, '%') +
+          option(
+            'immersive',
+            '沉浸模式',
+            '只显示视频，点击穿透到下方窗口。按 ' + keyLabel('immersive') + ' 退出。'
+          ) +
+          option('hole', '光标挖孔', '沉浸模式下，在光标周围留出圆形区域。') +
+          option('dodge', '跳到对角', '沉浸模式下，光标进入时将浮窗移到屏幕对角。') +
+          option('fade', '战斗半透明', '出现清怪提示后暂时降低窗口不透明度。')
+      )
+    );
+  if (group === 'captions')
+    return (
+      top +
+      block(
+        '字幕识别',
+        option('autoPause', '字幕自动暂停', '先识别到清怪或打怪，三分钟内再出现开宝箱或拿奖励时暂停。') +
+          option('ocr', '读取画面内嵌字幕', '使用 Windows 中文 OCR 识别画面下方。可关闭以节省资源。') +
+          row('本地字幕', '播放视频后可加载与时间轴对应的字幕文件。', btn('subtitles', '导入字幕', 'file')) +
+          '<div class="meta" id="caption"></div>'
+      ) +
+      block(
+        '测试字幕规则',
+        row('输入一句攻略字幕', '测试会实际触发暂停和半透明。') +
+          '<div class="row"><input class="field chatbox" id="cue" maxlength="120" placeholder="试试「左转清怪，开宝箱」">' +
+          btn('cue', '测试', '', 'primary') +
+          '</div>'
+      )
+    );
+  if (group === 'chat')
+    return (
+      top +
+      block(
+        '直播间弹幕',
+        option('danmaku', '投射弹幕', '从浮窗中的直播页面获取弹幕，自动避让小地图、雷达和浮窗。') +
+          row(
+            '显示区域',
+            '',
+            '<select data-field="chatArea" aria-label="显示区域">' +
+              Object.entries({ top: '屏幕上方', bottom: '屏幕下方', full: '整个屏幕' })
+                .map(
+                  ([value, label]) =>
+                    '<option value="' +
+                    value +
+                    '" ' +
+                    (value === prefs.chatArea ? 'selected' : '') +
+                    '>' +
+                    label +
+                    '</option>'
+                )
+                .join('') +
+              '</select>'
+          ) +
+          slider('chatOpacity', '不透明度', 10, 100, '%') +
+          slider('chatSize', '字号', 14, 54, ' px') +
+          slider('chatSpeed', '滚动速度', 50, 360, ' px/s'),
+        btn('preview', '投影预览', 'eye')
+      )
+    );
+  return (
+    top +
+    '<div class="note warn">自动对话会向游戏发送实际点击。识别可能出错，选项可能影响剧情或账号。请确认游戏规则并自行判断风险，使用时请留意画面。</div>' +
+    block(
+      '对话辅助',
+      option(
+        'dialog',
+        '允许启用自动对话',
+        '仅在原神或星穹铁道前台按 ' + keyLabel('dialog') + ' 开始或停止，切换窗口后自动停止。'
+      ) +
+        option('selectOptions', '自动选择普通选项', '允许程序选择识别出的靠上选项，默认关闭。') +
+        '<div class="meta" id="talk"></div>'
+    ) +
+    '<div class="note">遇到误操作，按 <kbd>' +
+    keyLabel('stop') +
+    '</kbd> 紧急停止。</div>'
+  );
 }
-function keys(){
- return block('快捷键绑定','<div class="keys-grid">'+Object.entries(keyNames).map(([id,label])=>
- '<label><span>'+label+'</span><input class="field" data-key="'+id+'" value="'+esc(prefs.keys[id])+'"></label>').join('')+
- '</div><div class="row">'+btn('saveKeys','保存绑定','check','primary')+btn('resetKeys','恢复默认','','ghost')+'</div>')+
- block('生效范围',option('global','在其他应用中启用','默认仅在游戏或浮窗处于前台时响应。紧急停止始终可用。'))+
- '<div class="note">多组按键用逗号分隔。可用 Ctrl、Shift、Alt 组合键，鼠标侧键 X1 / X2，或 Pad:LB+A 等 XInput 手柄组合。留空可禁用单项，请保留紧急停止。原按键仍会传给游戏。</div>';
+function keys() {
+  return (
+    block(
+      '快捷键绑定',
+      '<div class="keys-grid">' +
+        Object.entries(keyNames)
+          .map(
+            ([id, label]) =>
+              '<label><span>' +
+              label +
+              '</span><input class="field" data-key="' +
+              id +
+              '" value="' +
+              esc(prefs.keys[id]) +
+              '"></label>'
+          )
+          .join('') +
+        '</div><div class="row">' +
+        btn('saveKeys', '保存绑定', 'check', 'primary') +
+        btn('resetKeys', '恢复默认', '', 'ghost') +
+        '</div>'
+    ) +
+    block(
+      '生效范围',
+      option('global', '在其他应用中启用', '默认仅在游戏或浮窗处于前台时响应。紧急停止始终可用。')
+    ) +
+    '<div class="note">多组按键用逗号分隔。可用 Ctrl、Shift、Alt 组合键，鼠标侧键 X1 / X2，或 Pad:LB+A 等 XInput 手柄组合。留空可禁用单项，请保留紧急停止。原按键仍会传给游戏。</div>'
+  );
 }
-function settings(){
- return block('启动行为',option('minimize','开始跑图后最小化启动器','悬浮窗会独立保留。'))+
- block('本地数据','<div class="row"><div class="grow"><h3>存储位置</h3><div class="sub">'+esc(data.root)+'</div></div>'+btn('folder','打开目录','file')+btn('move','更改位置','','primary')+'</div>'+
- '<div class="meta">配置、攻略库和浏览器数据保存在此处。切换后重启生效，旧目录会保留。新目录使用独立的浏览器缓存和登录状态。</div>')+
- block('关于锅锅',row('锅锅 GuoGuo · 0.1.0','Windows 桌面跑图助手，视频通过系统 WebView2 播放。',btn('page','使用指南','help','secondary','help')));
+function settings() {
+  return (
+    block(
+      '启动行为',
+      option('minimize', '开始跑图后最小化启动器', '悬浮窗会独立保留。') +
+        row(
+          '原神程序',
+          '<span class="sub">' + esc(data.gamePath || '选择游戏程序后，可在首页手动启动原神。') + '</span>',
+          (data.gamePath ? btn('startGame', '启动原神', 'play') : '') + btn('gamePath', '选择程序', 'file')
+        )
+    ) +
+    block(
+      '本地数据',
+      '<div class="row"><div class="grow"><h3>存储位置</h3><div class="sub">' +
+        esc(data.root) +
+        '</div></div>' +
+        btn('folder', '打开目录', 'file') +
+        btn('move', '更改位置', '', 'primary') +
+        '</div>' +
+        '<div class="meta">配置、攻略库和浏览器数据保存在此处。切换后重启生效，旧目录会保留。新目录使用独立的浏览器缓存和登录状态。</div>'
+    ) +
+    block(
+      '关于锅锅',
+      row(
+        '锅锅 GuoGuo · 0.1.0',
+        'Windows 桌面跑图助手，视频通过系统 WebView2 播放。',
+        btn('page', '使用指南', 'help', 'secondary', 'help')
+      )
+    )
+  );
 }
-function help(){
- return '<div id="guide" class="card">'+row('1　打开攻略','在跑图首页粘贴 B 站视频或直播链接，也可打开本地视频。置顶浮窗可以拖动、缩放。收藏和续播都在攻略库。')+
- row('2　回到游戏','用窗口化或无边框模式运行原神。按 <kbd>'+keyLabel('toggle')+'</kbd> 暂停或播放，按 <kbd>'+keyLabel('visibility')+'</kbd> 显隐浮窗，按 <kbd>'+keyLabel('immersive')+'</kbd> 进入或退出穿透。切回首页也可直接关闭沉浸模式。')+
- row('3　校准小地图','打开跑图辅助，调整游戏和攻略中的小地图位置。雷达依赖双方地图有重叠且比例接近，缺少可靠匹配时会隐藏。请勿遮挡小地图。开启投影预览即可在桌面检查样式。')+
- row('4　字幕与弹幕','可在悬浮窗打开字幕，或导入本地字幕。画质过低、字幕被遮挡或直播页面改版时，识别可能失效。弹幕来自正在播放的直播间。')+
- row('5　停止辅助','按 <kbd>'+keyLabel('stop')+'</kbd> 停止自动对话，暂停播放并退出沉浸。关闭启动器会同时退出浮窗。')+'</div>'+
- '<div class="actions">'+btn('page','去跑图','play','primary','home')+btn('preview','投影预览','eye')+btn('demo','打开参考视频','video')+'</div>';
+function help() {
+  return (
+    '<div id="guide" class="card">' +
+    row(
+      '1　打开攻略',
+      '在跑图首页粘贴 B 站视频或直播链接，也可打开本地视频。置顶浮窗可以拖动、缩放。收藏和续播都在攻略库。'
+    ) +
+    row(
+      '2　回到游戏',
+      '用窗口化或无边框模式运行原神。按 <kbd>' +
+        keyLabel('toggle') +
+        '</kbd> 暂停或播放，按 <kbd>' +
+        keyLabel('visibility') +
+        '</kbd> 显隐浮窗，按 <kbd>' +
+        keyLabel('immersive') +
+        '</kbd> 进入或退出穿透。切回首页也可直接关闭沉浸模式。'
+    ) +
+    row(
+      '3　校准小地图',
+      '打开跑图辅助，调整游戏和攻略中的小地图位置。雷达依赖双方地图有重叠且比例接近，缺少可靠匹配时会隐藏。请勿遮挡小地图。开启投影预览即可在桌面检查样式。'
+    ) +
+    row(
+      '4　字幕与弹幕',
+      '可在悬浮窗打开字幕，或导入本地字幕。画质过低、字幕被遮挡或直播页面改版时，识别可能失效。弹幕来自正在播放的直播间。'
+    ) +
+    row(
+      '5　停止辅助',
+      '按 <kbd>' + keyLabel('stop') + '</kbd> 停止自动对话，暂停播放并退出沉浸。关闭启动器会同时退出浮窗。'
+    ) +
+    '</div>' +
+    '<div class="actions">' +
+    btn('page', '去跑图', 'play', 'primary', 'home') +
+    btn('preview', '投影预览', 'eye') +
+    btn('demo', '打开参考视频', 'video') +
+    '</div>'
+  );
 }
-function draw(){
- const scroll=$('#page').scrollTop;
- document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
- $('h1').textContent=pages[page];
- $('#page').innerHTML='<div class="wrap">'+({home,library,tools,keys,settings,help})[page]()+'</div>';
- $('#page').scrollTop=scroll;
- status();
+function draw() {
+  const scroll = $('#page').scrollTop;
+  document.querySelectorAll('.nav').forEach((b) => b.classList.toggle('active', b.dataset.page === page));
+  $('h1').textContent = pages[page];
+  $('#page').innerHTML =
+    '<div class="wrap">' + { home, library, tools, keys, settings, help }[page]() + '</div>';
+  $('#page').scrollTop = scroll;
+  status();
 }
-function status(){
- $('#game').classList.toggle('on',!!live.game);
- $('#game span').textContent=live.game?'游戏已就绪':'等待游戏';
- for(const key of ['vision','caption','talk','clock'])if($('#'+key))$('#'+key).textContent=key==='clock'?clock(live.seconds):live[key]||'等待视频';
+function status() {
+  $('#game').classList.toggle('on', !!live.game);
+  $('#game span').textContent = live.game ? '游戏已就绪' : '等待游戏';
+  for (const key of ['vision', 'caption', 'talk', 'clock'])
+    if ($('#' + key))
+      $('#' + key).textContent = key === 'clock' ? clock(live.seconds) : live[key] || '等待视频';
 }
-function save(){send('prefs',prefs)}
-function go(id){page=id;$('#page').scrollTop=0;draw()}
-function launch(){
- const value=$('#url').value.trim();
- if(!value){toast('请先粘贴视频地址，或选择本地视频');$('#url').focus();return}
- send('launch',value);
+function save() {
+  send('prefs', prefs);
 }
-document.addEventListener('submit',e=>{e.preventDefault();launch()});
-document.addEventListener('input',e=>{
- const el=e.target;
- if(el.id==='url')draft=el.value;
- if(el.type==='range')el.nextElementSibling.textContent=el.value+el.nextElementSibling.dataset.unit;
-});
-document.addEventListener('change',e=>{
- const el=e.target;
- if(el.dataset.field){
-  const [name,sub]=el.dataset.field.split('.');
-  if(sub)prefs[name][sub]=Number(el.value);
-  else prefs[name]=el.tagName==='SELECT'?el.value:Number(el.value);
-  save();
- }
-});
-document.addEventListener('click',e=>{
- const b=e.target.closest('button');
- if(!b)return;
- const {page:next,toggle,act,value}=b.dataset;
- if(next)return go(next);
- if(toggle){
-  if(!prefs[toggle]&&(toggle==='dialog'||toggle==='selectOptions'))return send('consent',toggle);
-  prefs[toggle]=!prefs[toggle];save();return;
- }
- if(!act)return;
- if(act==='page')return go(value);
- if(act==='tab'){if(page==='library')tab=value;else group=value;draw();return}
- if(act==='saveKeys'){
-  const keys=Object.fromEntries([...document.querySelectorAll('[data-key]')].map(x=>[x.dataset.key,x.value.trim()]));
-  send('keys',keys);return;
- }
- if(act==='cue')return send(act,$('#cue').value);
- send(act,value);
-});
-document.addEventListener('mousedown',e=>{
- if(e.button===0&&e.target.closest('.drag')&&!e.target.closest('button'))send('drag');
-});
-document.addEventListener('dblclick',e=>{if(e.target.closest('.drag')&&!e.target.closest('button'))send('max')});
-function calibrate(uri){
- const host=$('#calibration');if(!host)return;
- host.innerHTML='<div class="note">在画面中按住小地图中心，拖到圆周后松开即可保存。</div><canvas></canvas>';
- const c=host.querySelector('canvas'),g=c.getContext('2d'),img=new Image();
- let active=false,x,y,r;
- const point=e=>[e.offsetX*c.width/c.clientWidth,e.offsetY*c.height/c.clientHeight];
- function paint(){
-  g.drawImage(img,0,0);
-  g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.strokeStyle='#18ffbe';g.lineWidth=3;g.stroke();
- }
- img.onload=()=>{
-  c.width=img.width;c.height=img.height;
-  x=c.width*prefs.videoMap.x/100;y=c.height*prefs.videoMap.y/100;r=c.height*prefs.videoMap.size/200;
-  paint();c.scrollIntoView({block:'center'});
- };
- img.src=uri;
- c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);active=true;[x,y]=point(e);r=1;paint()};
- c.onpointermove=e=>{if(active){const [a,b]=point(e);r=Math.hypot(x-a,y-b);paint()}};
- c.onpointerup=()=>{active=false;if(r>3){prefs.videoMap={x:+(100*x/c.width).toFixed(2),y:+(100*y/c.height).toFixed(2),size:+(200*r/c.height).toFixed(2)};save();toast('已更新视频小地图区域')}};
-}
-window.chrome.webview.addEventListener('message',({data:msg})=>{
- if(msg.type==='toast')toast(msg.text);
- if(msg.type==='state'){
-  data=msg;prefs=data.prefs;
-  if(msg.clear)draft='';
+function go(id) {
+  page = id;
+  $('#page').scrollTop = 0;
   draw();
- }
- if(msg.type==='live'){live=msg;status()}
- if(msg.type==='frame')calibrate(msg.uri);
+}
+function launch() {
+  const value = $('#url').value.trim();
+  if (!value) {
+    toast('请先粘贴视频地址，或选择本地视频');
+    $('#url').focus();
+    return;
+  }
+  send('launch', value);
+}
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  launch();
+});
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.id === 'url') draft = el.value;
+  if (el.type === 'range') el.nextElementSibling.textContent = el.value + el.nextElementSibling.dataset.unit;
+});
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (el.dataset.field) {
+    const [name, sub] = el.dataset.field.split('.');
+    if (sub) prefs[name][sub] = Number(el.value);
+    else prefs[name] = el.tagName === 'SELECT' ? el.value : Number(el.value);
+    save();
+  }
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const { page: next, toggle, act, value } = b.dataset;
+  if (next) return go(next);
+  if (toggle) {
+    if (!prefs[toggle] && (toggle === 'dialog' || toggle === 'selectOptions')) return send('consent', toggle);
+    prefs[toggle] = !prefs[toggle];
+    save();
+    return;
+  }
+  if (!act) return;
+  if (act === 'page') return go(value);
+  if (act === 'tab') {
+    if (page === 'library') tab = value;
+    else group = value;
+    draw();
+    return;
+  }
+  if (act === 'saveKeys') {
+    const keys = Object.fromEntries(
+      [...document.querySelectorAll('[data-key]')].map((x) => [x.dataset.key, x.value.trim()])
+    );
+    send('keys', keys);
+    return;
+  }
+  if (act === 'cue') return send(act, $('#cue').value);
+  send(act, value);
+});
+document.addEventListener('mousedown', (e) => {
+  if (e.button === 0 && e.target.closest('.drag') && !e.target.closest('button')) send('drag');
+});
+document.addEventListener('dblclick', (e) => {
+  if (e.target.closest('.drag') && !e.target.closest('button')) send('max');
+});
+function calibrate(uri) {
+  const host = $('#calibration');
+  if (!host) return;
+  host.innerHTML = '<div class="note">在画面中按住小地图中心，拖到圆周后松开即可保存。</div><canvas></canvas>';
+  const c = host.querySelector('canvas'),
+    g = c.getContext('2d'),
+    img = new Image();
+  let active = false,
+    x,
+    y,
+    r;
+  const point = (e) => [(e.offsetX * c.width) / c.clientWidth, (e.offsetY * c.height) / c.clientHeight];
+  function paint() {
+    g.drawImage(img, 0, 0);
+    g.beginPath();
+    g.arc(x, y, r, 0, 2 * Math.PI);
+    g.strokeStyle = '#18ffbe';
+    g.lineWidth = 3;
+    g.stroke();
+  }
+  img.onload = () => {
+    c.width = img.width;
+    c.height = img.height;
+    x = (c.width * prefs.videoMap.x) / 100;
+    y = (c.height * prefs.videoMap.y) / 100;
+    r = (c.height * prefs.videoMap.size) / 200;
+    paint();
+    c.scrollIntoView({ block: 'center' });
+  };
+  img.src = uri;
+  c.onpointerdown = (e) => {
+    c.setPointerCapture(e.pointerId);
+    active = true;
+    [x, y] = point(e);
+    r = 1;
+    paint();
+  };
+  c.onpointermove = (e) => {
+    if (active) {
+      const [a, b] = point(e);
+      r = Math.hypot(x - a, y - b);
+      paint();
+    }
+  };
+  c.onpointerup = () => {
+    active = false;
+    if (r > 3) {
+      prefs.videoMap = {
+        x: +((100 * x) / c.width).toFixed(2),
+        y: +((100 * y) / c.height).toFixed(2),
+        size: +((200 * r) / c.height).toFixed(2),
+      };
+      save();
+      toast('已更新视频小地图区域');
+    }
+  };
+}
+window.chrome.webview.addEventListener('message', ({ data: msg }) => {
+  if (msg.type === 'toast') toast(msg.text);
+  if (msg.type === 'state') {
+    data = msg;
+    prefs = data.prefs;
+    if (msg.clear) draft = '';
+    draw();
+  }
+  if (msg.type === 'live') {
+    live = msg;
+    status();
+  }
+  if (msg.type === 'title' && data.playing === msg.source && data.items.length) {
+    data.items[0].title = msg.title;
+    if ($('#playing-title')) $('#playing-title').textContent = msg.title;
+  }
+  if (msg.type === 'frame') calibrate(msg.uri);
 });
 send('ready');

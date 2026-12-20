@@ -21,7 +21,15 @@ namespace GuoGuo
         int border, bar, unit, hover = -1;
         readonly string[] controls = { "×", "□", "网页", "1×", "静音", "播放" };
         string Mode { get { return immersive ? "immersive" : page ? "page" : "focus"; } }
-        protected override bool ShowWithoutActivation { get { return immersive; } }
+        bool passive;
+        protected override bool ShowWithoutActivation { get { return immersive || passive; } }
+
+        public void Reveal()
+        {
+            passive = true;
+            try { Show(); }
+            finally { passive = false; }
+        }
 
         void BuildWindow()
         {
