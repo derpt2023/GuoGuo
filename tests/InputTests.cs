@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Runtime.InteropServices;
 
 namespace GuoGuo
 {
@@ -10,6 +11,16 @@ namespace GuoGuo
         {
             var defaults = Hotkeys.Defaults;
             Require(Hotkeys.Validate(defaults) == null, "defaults");
+            foreach (string alias in new[] { "~", "\u0060", "～", "·", "｀", "Tilde", "Backquote", "Oemtilde" })
+                Require(Hotkeys.Chord.Parse("toggle", alias).Key == 192, "grave key " + alias);
+            defaults["toggle"] = "~, Shift+~";
+            Require(Hotkeys.Validate(defaults) == null, "explicit shifted grave");
+            defaults["toggle"] = "~, ·";
+            Require(Hotkeys.Validate(defaults) != null, "alias collision");
+            Require(GameMediaKeys.NativeModifiers(1) == 2 && GameMediaKeys.NativeModifiers(2) == 4 &&
+                    GameMediaKeys.NativeModifiers(4) == 1 && GameMediaKeys.NativeModifiers(7) == 7,
+                    "Win32 modifier order");
+            CheckMediaKeys();
             defaults["toggle"] = "Ctrl+Alt+F6，X1, Pad:LT+RS";
             Require(Hotkeys.Validate(defaults) == null, "combined bindings");
             defaults["toggle"] = "";
@@ -37,6 +48,46 @@ namespace GuoGuo
                     AssertFrame(rail, height, true, false, true, true, DialogKind.Option);
                     AssertFrame(rail, height, true, true, false, false, DialogKind.Next);
                 }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr id, IntPtr detail);
+
+        // Use a dedicated message-only window and a rarely assigned test chord.
+        // Only WM_HOTKEY is sent, to our own window. No keyboard input is injected.
+        private static void CheckMediaKeys()
+        {
+            var key = Hotkeys.Chord.Parse("toggle", "Ctrl+Alt+Shift+F22");
+            var bindings = new List<Hotkeys.Chord>
+            {
+                key, Hotkeys.Chord.Parse("toggle", "X1"), Hotkeys.Chord.Parse("dialog", "-")
+            };
+            IntPtr target = new IntPtr(42);
+            int count = 0;
+            using (var a = new GameMediaKeys(() => target, () => count++))
+            using (var b = new GameMediaKeys(() => target, () => count++))
+            {
+                a.Sync(target, bindings);
+                Require(!a.Owns(bindings[1]) && !a.Owns(bindings[2]), "only playback keys registered");
+                if (!a.Owns(key))
+                {
+                    Console.WriteLine("Test hotkey occupied, using polling fallback");
+                    Require(key.KeyEdge(true, 7) && !key.KeyEdge(true, 7), "fallback edge");
+                    return;
+                }
+                b.Sync(target, bindings);
+                Require(!b.Owns(key), "collision fallback");
+                IntPtr detail = new IntPtr((key.Key << 16) | 7);
+                SendMessage(a.Handle, 0x0312, (IntPtr)key.Identity, detail);
+                Require(count == 1, "playback shortcut delivered once");
+                target = IntPtr.Zero;
+                SendMessage(a.Handle, 0x0312, (IntPtr)key.Identity, detail);
+                Require(count == 1 && !a.Owns(key), "stale shortcut after focus change");
+                b.Sync(target, bindings);
+                target = new IntPtr(43);
+                b.Sync(target, bindings);
+                Require(b.Owns(key), "registration released");
+            }
         }
 
         // Synthetic patches only. No game, desktop capture, input hooks or clicks.

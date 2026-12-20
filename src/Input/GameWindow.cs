@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -34,11 +35,47 @@ namespace GuoGuo
         private static extern bool IsIconic(IntPtr handle);
         [DllImport("user32.dll")]
         private static extern IntPtr WindowFromPoint(Point point);
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr OpenProcess(uint access, bool inherit, int process);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder path, ref int length);
+        [DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        // Process.ProcessName may enumerate *all* processes on .NET Framework.
+        // Query just the window owner's executable name with minimum rights first.
+        // No VM read/write rights, even when the game is elevated.
+        private static string ExecutableName(int pid)
+        {
+            const uint QueryLimitedInformation = 0x1000;
+            IntPtr handle = OpenProcess(QueryLimitedInformation, false, pid);
+            if (handle != IntPtr.Zero)
+                try
+                {
+                    int capacity = 1024;
+                    var path = new StringBuilder(capacity);
+                    if (QueryFullProcessImageName(handle, 0, path, ref capacity))
+                        return Path.GetFileNameWithoutExtension(path.ToString());
+                }
+                finally { CloseHandle(handle); }
+
+            using (var process = Process.GetProcessById(pid)) return process.ProcessName;
+        }
 
         internal static bool HasTextCaret()
         {
             var info = new ThreadInfo { Size = Marshal.SizeOf(typeof(ThreadInfo)) };
             return GetGUIThreadInfo(0, ref info) && info.Caret != IntPtr.Zero;
+        }
+
+        // Unity can keep an invisible IME caret on its main window during play.
+        // A real edit control or visible caret still owns the keyboard.
+        internal static bool EditingInGame(IntPtr game)
+        {
+            var info = new ThreadInfo { Size = Marshal.SizeOf(typeof(ThreadInfo)) };
+            const int CaretBlinking = 1;
+            return GetGUIThreadInfo(0, ref info) && info.Caret != IntPtr.Zero &&
+                (info.Caret != game || info.Focus != game || (info.Flags & CaretBlinking) != 0);
         }
 
         public static Rectangle ForegroundBounds()
@@ -62,13 +99,10 @@ namespace GuoGuo
             if (GetWindowThreadProcessId(handle, out pid) == 0) return IntPtr.Zero;
             try
             {
-                using (var process = Process.GetProcessById(pid))
-                {
-                    string game = process.ProcessName;
-                    starRail = game.Equals("StarRail", StringComparison.OrdinalIgnoreCase);
-                    if (!starRail && !game.Equals("YuanShen", StringComparison.OrdinalIgnoreCase)
-                        && !game.Equals("GenshinImpact", StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
-                }
+                string game = ExecutableName(pid);
+                starRail = game.Equals("StarRail", StringComparison.OrdinalIgnoreCase);
+                if (!starRail && !game.Equals("YuanShen", StringComparison.OrdinalIgnoreCase)
+                    && !game.Equals("GenshinImpact", StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
             }
             catch (ArgumentException) { return IntPtr.Zero; }
             catch (InvalidOperationException) { return IntPtr.Zero; }

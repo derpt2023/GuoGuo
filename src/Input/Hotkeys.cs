@@ -5,15 +5,17 @@ using System.Windows.Forms;
 
 namespace GuoGuo
 {
-    // Poll only the configured virtual keys. Leave the original input available
-    // to the foreground application and dispatch actions on the WinForms thread.
+    // Use system hotkeys for the player's toggle while gaming. Other actions,
+    // unavailable registrations, mouse buttons and XInput keep edge polling.
     internal sealed class Hotkeys : IDisposable
     {
         private readonly Timer timer = new Timer { Interval = 25 };
         private readonly Action<string> callback;
+        private readonly Func<bool> hasPlayer;
+        private readonly GameMediaKeys media;
         private readonly Controllers controllers = new Controllers();
         private List<Chord> chords = new List<Chord>();
-        private bool hasPad, prime;
+        private bool hasPad, hasToggle, prime;
 
         public static Dictionary<string, string> Defaults
         {
@@ -34,10 +36,15 @@ namespace GuoGuo
             }
         }
 
-        public Hotkeys(Action<string> callback)
+        public Hotkeys(Action<string> callback) : this(callback, () => true) { }
+
+        public Hotkeys(Action<string> callback, Func<bool> hasPlayer)
         {
             if (callback == null) throw new ArgumentNullException("callback");
+            if (hasPlayer == null) throw new ArgumentNullException("hasPlayer");
             this.callback = callback;
+            this.hasPlayer = hasPlayer;
+            media = new GameMediaKeys(GameTarget, () => callback("toggle"));
             Configure(Defaults);
             timer.Tick += Poll;
             timer.Start();
@@ -47,6 +54,7 @@ namespace GuoGuo
         {
             timer.Stop();
             timer.Dispose();
+            media.Dispose();
         }
 
         public static string Validate(Dictionary<string, string> bindings)
@@ -60,9 +68,25 @@ namespace GuoGuo
             List<Chord> parsed;
             string error = Parse(bindings, out parsed);
             if (error != null) throw new ArgumentException(error, "bindings");
+            media.Release();
             chords = parsed;
             hasPad = chords.Exists(c => c.Pad != 0);
+            hasToggle = chords.Exists(c => c.Action == "toggle" && c.Key != 0);
+            // The same physical key can be pressed alone or with Shift (e.g.
+            // while sprinting). Explicitly bound Shift+grave always wins.
+            if (chords.Exists(c => c.Action == "toggle" && c.Key == 192 && c.Modifiers == 0) &&
+                !chords.Exists(c => c.Key == 192 && c.Modifiers == 2))
+                chords.Add(Chord.Parse("toggle", "Shift+~"));
             prime = true;
+        }
+
+        private IntPtr GameTarget()
+        {
+            if (!hasToggle || !hasPlayer()) return IntPtr.Zero;
+            System.Drawing.Rectangle bounds;
+            bool starRail;
+            IntPtr game = GameWindow.ForegroundGame(out bounds, out starRail);
+            return game != IntPtr.Zero && !GameWindow.EditingInGame(game) ? game : IntPtr.Zero;
         }
 
         private static string Parse(Dictionary<string, string> bindings, out List<Chord> parsed)
@@ -103,6 +127,8 @@ namespace GuoGuo
 
         private void Poll(object sender, EventArgs args)
         {
+            IntPtr game = GameTarget();
+            media.Sync(game, chords);
             int modifiers = (IsDown(17) ? 1 : 0) | (IsDown(16) ? 2 : 0) |
                             (IsDown(18) ? 4 : 0) | (IsDown(91) || IsDown(92) ? 8 : 0);
             if (hasPad) controllers.Update();
@@ -110,13 +136,14 @@ namespace GuoGuo
             foreach (Chord chord in chords)
             {
                 bool hit = chord.Pad == 0
-                    ? chord.KeyEdge(IsDown(chord.Key), modifiers)
+                    ? chord.KeyEdge(IsDown(chord.Key), modifiers) && !media.Owns(chord)
                     : controllers.Pressed(chord.Pad, chord.Action == "stop");
                 if (hit && (pending == null || chord.Action == "stop")) pending = chord.Action;
             }
             bool armed = !prime;
             prime = false;
-            if (armed && pending != null && (pending == "stop" || !GameWindow.HasTextCaret()))
+            if (armed && pending != null && (pending == "stop" || (pending == "toggle" && game != IntPtr.Zero)
+                || !GameWindow.HasTextCaret()))
                 callback(pending);
         }
 
@@ -130,7 +157,8 @@ namespace GuoGuo
             private static readonly Dictionary<string, int> Aliases =
                 new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
-                    { "~", 192 }, { "\u0060", 192 }, { "=", 187 }, { "-", 189 },
+                    { "~", 192 }, { "\u0060", 192 }, { "～", 192 }, { "·", 192 }, { "｀", 192 },
+                    { "Tilde", 192 }, { "Backquote", 192 }, { "=", 187 }, { "-", 189 },
                     { "[", 219 }, { "]", 221 }, { "\\", 220 }, { ";", 186 },
                     { "'", 222 }, { ".", 190 }, { "/", 191 },
                     { "X1", 5 }, { "X2", 6 }, { "Esc", 27 }, { "PgUp", 33 }, { "PgDn", 34 }
