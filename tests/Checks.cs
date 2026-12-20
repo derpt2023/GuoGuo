@@ -125,8 +125,10 @@ namespace GuoGuo
             var core = app.View.CoreWebView2;
             Directory.CreateDirectory("docs/assets");
             await Task.Delay(700);
+            Size original = app.Size;
             foreach (string page in new[]{"home","tools","library","settings","keys","help"})
             {
+                app.Size = page=="tools" ? new Size(original.Width, (int)(original.Height*1.19)) : original;
                 await core.ExecuteScriptAsync("go('"+page+"')");
                 await Task.Delay(200);
                 string dimensions = await core.ExecuteScriptAsync(
