@@ -12,14 +12,15 @@ namespace GuoGuo
         double displayed = -1;
         long lastDraw;
 
-        public void Draw(Graphics g, Rectangle screen, Rectangle map, bool direction, bool radar)
+        public void Draw(Graphics g, Rectangle screen, Rectangle map, bool direction, bool radar,
+            Rectangle player = default(Rectangle))
         {
             long now = clock.ElapsedMilliseconds;
             int target, view;
             MapMatch match;
             lock (gate)
             {
-                target = now < cueExpires ? cue : now < expires ? heading : -1;
+                target = now < arrowUntil ? heading : -1;
                 match = now < expires ? position : null;
                 view = camera;
             }
@@ -41,31 +42,32 @@ namespace GuoGuo
                     DrawArc(g, ring, (float)displayed, k);
                     blocked.Add(Rectangle.Inflate(ring, 16, 16));
                 }
-                if (radar && match != null && view >= 0 && screen.Width > 110 && screen.Height > 110)
-                    blocked.Add(DrawBadge(g, screen, map, match, view, k, now));
+                if (radar && match != null && screen.Width > 110 && screen.Height > 110)
+                    blocked.Add(DrawBadge(g, screen, map, player, match, view, k, now));
             }
             finally { g.Restore(state); }
             Obstacles = blocked.ToArray();
         }
 
+        internal const int ArcWidth = 30;
         static void DrawArc(Graphics g, Rectangle ring, float bearing, float k)
         {
             using (var pen = new Pen(Ink))
             {
                 pen.StartCap = pen.EndCap = LineCap.Round;
-                float start = bearing - 90 - 27.5f;
+                float start = bearing - 90 - ArcWidth / 2f;
                 pen.Width = 16 * k;
                 pen.Color = Color.FromArgb(82, Mint);
-                g.DrawArc(pen, ring, start, 55);
+                g.DrawArc(pen, ring, start, ArcWidth);
                 pen.Width = 9 * k;
                 pen.Color = Color.FromArgb(184, Ink);
-                g.DrawArc(pen, ring, start, 55);
+                g.DrawArc(pen, ring, start, ArcWidth);
                 pen.Width = 6 * k;
                 pen.Color = Mint;
-                g.DrawArc(pen, ring, start, 55);
+                g.DrawArc(pen, ring, start, ArcWidth);
                 pen.Width = 2 * k;
                 pen.Color = Color.White;
-                g.DrawArc(pen, ring, start + 6, 43);
+                g.DrawArc(pen, ring, start + 3, ArcWidth - 6);
             }
             var state = g.Save();
             g.TranslateTransform(ring.Left + ring.Width / 2f, ring.Top + ring.Height / 2f);
@@ -85,9 +87,31 @@ namespace GuoGuo
             g.FillPolygon(Brushes.White, points);
         }
 
-        Rectangle DrawBadge(Graphics g, Rectangle screen, Rectangle map, MapMatch match, int view, float k, long now)
+        // Move a covered badge to the nearest free edge of a floating player.
+        // Its pointer still shows the true relative bearing.
+        static PointF AvoidPlayer(Rectangle screen, Rectangle player, PointF point, int gap)
+        {
+            var safe = Rectangle.Inflate(screen, -gap, -gap);
+            var avoid = Rectangle.Inflate(player, gap, gap);
+            if (player.IsEmpty || !avoid.Contains(Point.Round(point))) return point;
+            var best = point;
+            double distance = double.MaxValue;
+            foreach (var candidate in new[] { new PointF(avoid.Left, point.Y), new PointF(avoid.Right, point.Y),
+                                              new PointF(point.X, avoid.Top), new PointF(point.X, avoid.Bottom) })
+            {
+                if (!safe.Contains(Point.Round(candidate))) continue;
+                double d = Math.Abs(point.X - candidate.X) + Math.Abs(point.Y - candidate.Y);
+                if (d < distance) { distance = d; best = candidate; }
+            }
+            return best;
+        }
+
+        Rectangle DrawBadge(Graphics g, Rectangle screen, Rectangle map, Rectangle player,
+            MapMatch match, int view, float k, long now)
         {
             bool near = match.Distance < .13;
+            var northUp = view < 0;
+            if (northUp) view = 0;
             double relative = (match.Bearing - view) * Math.PI / 180;
             double dx = Math.Sin(relative), dy = -Math.Cos(relative);
             float x = screen.Left + screen.Width / 2f, y = screen.Top + screen.Height / 2f;
@@ -95,8 +119,8 @@ namespace GuoGuo
             else
             {
                 // Intersect the bearing ray with a safe inset of the viewport.
-                double tx = (screen.Width / 2 - 52 * k) / Math.Max(.0001, Math.Abs(dx));
-                double ty = (screen.Height / 2 - 52 * k) / Math.Max(.0001, Math.Abs(dy));
+                double tx = (screen.Width / 2 - 78 * k) / Math.Max(.0001, Math.Abs(dx));
+                double ty = (screen.Height / 2 - 80 * k) / Math.Max(.0001, Math.Abs(dy));
                 double t = Math.Min(tx, ty);
                 x += (float)(dx * t);
                 y += (float)(dy * t);
@@ -111,6 +135,9 @@ namespace GuoGuo
                         x = avoid.Right < screen.Right - gap ? avoid.Right : Math.Max(screen.Left + gap, avoid.Left);
                 }
             }
+            var point = AvoidPlayer(screen, player, new PointF(x, y), (int)Math.Ceiling(75 * k));
+            x = point.X;
+            y = point.Y;
             var state = g.Save();
             g.TranslateTransform(x, y);
             g.ScaleTransform(k, k);
@@ -149,11 +176,22 @@ namespace GuoGuo
             }
             else
             {
+                var arrow = g.Save();
                 g.RotateTransform(match.Bearing - view);
                 Pointer(g, -34);
+                g.Restore(arrow);
+            }
+            float labelY = near ? -60 : 48;
+            using (var font = new Font("Microsoft YaHei UI", 15, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var align = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            using (var bg = new SolidBrush(Color.FromArgb(210,Ink)))
+            {
+                var rect = new RectangleF(-60,labelY,120,24);
+                g.FillRectangle(bg,rect);
+                g.DrawString((northUp ? "北向 " : "") + "约 " + match.Metres + " m",font,Brushes.White,rect,align);
             }
             g.Restore(state);
-            int padding = (int)Math.Ceiling(57 * k);
+            int padding = (int)Math.Ceiling(75 * k);
             return new Rectangle((int)x - padding, (int)y - padding, 2 * padding, 2 * padding);
         }
     }

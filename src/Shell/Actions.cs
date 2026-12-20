@@ -44,7 +44,10 @@ namespace GuoGuo
                         if (error != null) { Notice(error); return; }
                         P.keys = keys; Change(P); Notice("快捷键已保存"); break;
                     case "resetKeys": P.keys = Hotkeys.Defaults; Change(P); break;
-                    case "resetMaps": P.gameMap = new MapRegion(); P.videoMap = new MapRegion(); Change(P); break;
+                    case "resetMaps": P.gameMap = new MapRegion(); Change(P); break;
+                    case "login": Login(); break;
+                    case "pickMap": ChooseAtlas(false); break;
+                    case "autoMap": ChooseAtlas(true); break;
                     case "controllerMaps":
                         P.gameMap = new MapRegion { x=10.83, y=12.59, size=16.48 }; Change(P); break;
                     case "gamePath": PickGame(); break;
@@ -65,7 +68,7 @@ namespace GuoGuo
                     case "local": Pick(false); break;
                     case "subtitles": Pick(true); break;
                     case "focus": FocusPlayer(); break;
-                    case "command": if (player != null) player.Command(value); break;
+                    case "command": Transport(value); break;
                     case "open": case "remove": case "favorite": Item(action, Int32.Parse(value)); break;
                     case "clear":
                         if (!Confirm("清除未收藏的历史记录？正在播放的攻略会保留。")) break;
@@ -75,7 +78,7 @@ namespace GuoGuo
                     case "cue": Cue(value, true); Preview(false); break;
                     case "calibrate":
                         if (player == null || !player.Visible) { Notice("请先打开视频并显示浮窗"); break; }
-                        using (Bitmap frame = await player.CaptureAsync())
+                        using (Bitmap frame = await player.CaptureSourceAsync())
                         using (var buffer = new MemoryStream())
                         {
                             if (frame == null) { Notice("暂时无法读取视频，请在播放后重试"); break; }

@@ -17,11 +17,30 @@ namespace GuoGuo
             throw new TimeoutException(operation);
         }
 
+        static async Task<string> CheckLogin(CoreWebView2 launcher)
+        {
+            await launcher.ExecuteScriptAsync("send('login')");
+            await Wait(() => Application.OpenForms.OfType<BiliLoginForm>().Any(), 50, "login window");
+            var window = Application.OpenForms.OfType<BiliLoginForm>().First();
+            try
+            {
+                var page = window.Controls.OfType<WebView2>().Single();
+                await Wait(() => page.CoreWebView2 != null && BiliLoginForm.IsOfficial(page.CoreWebView2.Source),
+                    150, "account navigation");
+                var core = page.CoreWebView2;
+                if (core.Profile.IsInPrivateModeEnabled || core.Settings.IsWebMessageEnabled ||
+                    core.Settings.IsPasswordAutosaveEnabled) throw new Exception("Account isolation");
+                return core.Profile.ProfilePath;
+            }
+            finally { window.Close(); }
+        }
+
         public static async Task Run(Launcher app, string source, string work)
         {
             await Wait(()=>app.Ready, 150,"launcher");
             bool remote = source.StartsWith("https://",StringComparison.Ordinal);
             var ui = app.View.CoreWebView2;
+            string profile = remote ? await CheckLogin(ui) : null;
             await ui.ExecuteScriptAsync("send('launch',"+ Store.Json.Serialize(source) +")");
             await Wait(()=>Application.OpenForms.OfType<PlayerForm>().Any(),70,"launch");
             var player = Application.OpenForms.OfType<PlayerForm>().First();
@@ -33,6 +52,12 @@ namespace GuoGuo
             await Wait(()=>web.CoreWebView2!=null,120,"WebView2");
             var core = web.CoreWebView2;
             core.IsMuted = true;
+            if (remote)
+            {
+                if (core.Profile.IsInPrivateModeEnabled || core.Profile.ProfilePath != profile)
+                    throw new Exception("Player does not share the login profile");
+                Console.WriteLine("PASS shared account profile");
+            }
             if (source.StartsWith("https://live.bilibili.com/"))
             {
                 for(int i=0; i<200 && chat==0; i++) await Task.Delay(100);
@@ -44,7 +69,7 @@ namespace GuoGuo
             if(!remote)
             {
                 var path = Path.Combine(work,"字幕.srt");
-                File.WriteAllText(path,"1\n00:00:00,200 --> 00:00:01,700\n左转清怪\n\n2\n00:00:02,000 --> 00:00:03,500\n开宝箱\n");
+                File.WriteAllText(path,"1\n00:00:01,000 --> 00:00:01,700\n左转清怪\n\n2\n00:00:02,000 --> 00:00:03,500\n开宝箱\n");
                 player.ImportSubtitles(path);
             }
             Exception failure = null;
@@ -54,14 +79,21 @@ namespace GuoGuo
                 Console.WriteLine(player.VideoTitle+" / "+player.Seconds);
                 if (!remote)
                 {
-                    await Wait(()=>player.Seconds >= 2,60,"subtitle playback");
+                    await Wait(()=>player.Seconds >= 1,60,"subtitle playback");
                     await Task.Delay(650);
-                    if (player.Seconds > 2.55 || await core.ExecuteScriptAsync("document.querySelector('video').paused") != "true")
+                    if (player.Seconds > 1.55 || player.Opacity > .55 || await core.ExecuteScriptAsync("document.querySelector('video').paused") != "true")
                         throw new Exception("Expected subtitle pause");
                     Console.WriteLine("PASS battle pause at " + player.Seconds);
+                    await ui.ExecuteScriptAsync("send('command','toggle')");
+                    await Wait(()=>player.Seconds > 2.3 && player.Opacity > .9,50,"resume and restore opacity");
+                    player.Command("pause");
+                    Console.WriteLine("PASS manual resume");
+                    var area = Screen.FromControl(player).WorkingArea;
+                    if (Math.Abs(player.Left-area.Left-12)>2 || Math.Abs(player.Bottom-area.Bottom+12)>2)
+                        throw new Exception("Bottom left dock");
                 }
                 else player.Command("pause");
-                using (var image = await player.CaptureAsync())
+                using (var image = await player.CaptureSourceAsync())
                 {
                     if(image==null)throw new Exception("Capture failed");
                     int max = 0, min = 255;
@@ -73,6 +105,12 @@ namespace GuoGuo
                     }
                     if(max - min < 10) throw new Exception("Empty frame");
                     Console.WriteLine("PASS video frame " + image.Size);
+                    using (var corner = await player.CaptureSourceAsync(true))
+                    {
+                        if (corner == null || Frames.Locate(corner.Size, new MapRegion()) !=
+                            Frames.Locate(image.Size, new MapRegion())) throw new Exception("Map framing");
+                        Console.WriteLine("PASS map frame " + corner.Size);
+                    }
                 }
                 var before = player.Seconds;
                 player.Command("forward");

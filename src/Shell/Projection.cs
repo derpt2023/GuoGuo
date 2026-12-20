@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Imaging;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace GuoGuo
@@ -16,7 +14,7 @@ namespace GuoGuo
         DateTime previewUntil, bannerUntil, rendered, lastFrame, lastGameCheck;
         bool running;
         string banner = "", frameProblem = "";
-        bool reading, wasPreview;
+        bool wasPreview;
         Rectangle game;
         bool Previewing { get { return previewUntil > DateTime.UtcNow; } }
 
@@ -26,7 +24,7 @@ namespace GuoGuo
             wasPreview = true;
             if (sample)
             {
-                navigator.SetCue("向东北方向走");
+                navigator.Preview();
                 chat.Enqueue("前方有宝箱");
                 chat.Enqueue("沿着河边往北走");
                 chat.Enqueue("从左边绕过去");
@@ -38,6 +36,7 @@ namespace GuoGuo
         {
             if (closing) return;
             game = GameWindow.ForegroundBounds();
+            if (!game.IsEmpty && player != null && P.dock) player.AnchorTo(true,game);
             DateTime now = DateTime.UtcNow;
             if (!game.IsEmpty) running = true;
             else if ((now - lastGameCheck).TotalSeconds > 4)
@@ -46,6 +45,7 @@ namespace GuoGuo
                 running = GameRunning();
             }
             if (wasPreview && !Previewing) { chat.Clear(); wasPreview = false; }
+            if ((now - lastClean).TotalSeconds >= 2) CleanFrames();
             if (faded != (P.fade && cues.Combat)) ApplyPlayer();
             if (current != null)
             {
@@ -56,49 +56,12 @@ namespace GuoGuo
                 if ((now - lastSave).TotalSeconds > 12) { Save(); lastSave = now; }
             }
             string vision = String.IsNullOrEmpty(frameProblem) ? navigator.Status : frameProblem;
+            if (P.radar && mapProblem != "") vision += " · " + mapProblem;
+            if (P.cacheSeconds > 0 && cacheProblem != "") vision += " · " + cacheProblem;
             Send(new { type="live", game=running, seconds=current==null?0:current.seconds,
                 vision=game.IsEmpty ? "等待游戏切到前台 · " + vision : vision,
                 talk="自动对话 · " + dialog.Status,
                 caption=(P.ocr ? reader.Status : "画面识别已关闭") + " · " + (subtitle == "" ? "等待字幕" : subtitle) });
-            if (!reading && !testing && (player != null || !game.IsEmpty)) Analyze(game);
-        }
-
-        async void Analyze(Rectangle target)
-        {
-            var nav = navigator;
-            var prefs = P;
-            var session = generation;
-            var movie = player;
-            bool map = movie != null && !target.IsEmpty && (prefs.direction || prefs.radar);
-            bool ocr = prefs.ocr && (prefs.autoPause || prefs.fade || prefs.direction)
-                && (DateTime.UtcNow - lastTrack).TotalSeconds > 3;
-            bool video = movie != null && movie.Visible && movie.WindowState != FormWindowState.Minimized &&
-                (ocr || map);
-            if (!map && !video) return;
-            reading = true;
-            try
-            {
-                using (var frame = video ? await movie.CaptureAsync() : null)
-                {
-                    if (closing || session != generation) return;
-                    string result = await Task.Run(async delegate
-                    {
-                        if (map && GameWindow.ForegroundBounds() == target)
-                        {
-                            using (var a = Frames.CopyMap(target, prefs.gameMap))
-                            using (var b = frame == null ? null : frame.Clone(Frames.Locate(frame.Size, prefs.videoMap), PixelFormat.Format32bppArgb))
-                                nav.Analyze(a, b);
-                        }
-                        if (ocr && frame != null) return await reader.Read(frame);
-                        return "";
-                    });
-                    if (closing || session != generation || movie != player) return;
-                    frameProblem = "";
-                    if ((DateTime.UtcNow - lastTrack).TotalSeconds > 3) Cue(result, false);
-                }
-            }
-            catch (Exception ex) { frameProblem = "取帧暂不可用 · " + ex.Message; }
-            finally { reading = false; }
         }
 
         void Render(object sender, EventArgs e)
@@ -137,9 +100,16 @@ namespace GuoGuo
                 {
                     g.TranslateTransform(-area.X, -area.Y);
                     var obstacles = new List<Rectangle>();
+                    var window = Rectangle.Empty;
+                    if (player != null && player.Visible)
+                    {
+                        window = player.Bounds;
+                        window.Offset(-bounds.X,-bounds.Y);
+                        obstacles.Add(Rectangle.Inflate(window, 8, 8));
+                    }
                     if (P.direction || P.radar || demo)
                     {
-                        navigator.Draw(g, screen, map, demo || P.direction, demo || P.radar);
+                        navigator.Draw(g, screen, map, demo || P.direction, demo || P.radar, window);
                         obstacles.AddRange(navigator.Obstacles);
                         if (demo)
                         {
@@ -148,12 +118,6 @@ namespace GuoGuo
                         }
                     }
                     obstacles.Add(Rectangle.Inflate(map, 18, 18));
-                    if (player != null && player.Visible)
-                    {
-                        var window = player.Bounds;
-                        window.Offset(-bounds.X,-bounds.Y);
-                        obstacles.Add(Rectangle.Inflate(window, 8, 8));
-                    }
                     if (toast || dialog.Enabled)
                     {
                         using (var font = new Font("Microsoft YaHei UI", 16, FontStyle.Bold, GraphicsUnit.Pixel))

@@ -38,15 +38,30 @@ namespace GuoGuo
             return b;
         }
 
+        static void CheckCompressedArrow()
+        {
+            // A bright centre at the rear of the dart survives chroma subsampling.
+            // The camera deliberately points away from the character.
+            using (var source = Terrain(42, 0, 0, 90, 270))
+            using (var encoded = new System.IO.MemoryStream())
+            {
+                using (var g = Graphics.FromImage(source))
+                    g.FillEllipse(Brushes.LightCyan, 88, 93, 6, 6);
+                using (var tiny = new Bitmap(source, 72, 72))
+                    tiny.Save(encoded, System.Drawing.Imaging.ImageFormat.Jpeg);
+                encoded.Position = 0;
+                using (var decoded = new Bitmap(encoded))
+                {
+                    int arrow = MapFrame.Read(decoded).Arrow;
+                    Verify(Math.Abs(arrow - 90) <= 15, "compressed arrow " + arrow);
+                }
+            }
+        }
+
         public static void Run()
         {
-            Verify(Navigator.ParseCue("然后向东北方向走", 0) == 45, "东北");
-            Verify(Navigator.ParseCue("左转", 30) == 300, "turn across north");
-            Verify(Navigator.ParseCue("向右前方走", 330) == 15, "relative diagonal");
-            Verify(Navigator.ParseCue("往右转60度", 90) == 150, "relative angle");
-            Verify(Navigator.ParseCue("往 270° 看", 90) == 270, "absolute angle");
-            Verify(Navigator.ParseCue("这里有东西", 0) == -1, "irrelevant text");
-            Verify(Navigator.ParseCue("不要左转", 0) == -1, "negated command");
+            CheckCompressedArrow();
+            Verify(Navigator.ArcWidth==30,"arc");
             using (var game = Terrain(12, 0, 0, 75, 180))
             using (var guide = Terrain(12, 32, -20, 150, 90))
             using (var small = new Bitmap(guide, 64, 64))
@@ -63,25 +78,36 @@ namespace GuoGuo
                 Verify(m != null && Math.Abs(m.X - 32.0 / 96) < .05 && Math.Abs(m.Y + 20.0 / 96) < .05, "offset");
                 Verify(MapMatch.Find(a, MapFrame.Read(other)) == null, "unrelated terrain");
                 Verify(MapMatch.Find(a, a).Distance == 0, "near");
-                nav.Analyze(null, null);
+                nav.Observe(MapFrame.Read(null), MapFrame.Read(null));
+                nav.Match(MapFrame.Read(null), MapFrame.Read(null), null);
                 Verify(!nav.Active, "missing capture");
-                nav.Analyze(blank, blank);
+                nav.Observe(MapFrame.Read(blank), MapFrame.Read(blank));
+                nav.Match(MapFrame.Read(blank), MapFrame.Read(blank), null);
                 Verify(!nav.Active, "blank capture");
-                nav.Analyze(game, small);
+                nav.Observe(MapFrame.Read(game), MapFrame.Read(small));
+                nav.Match(MapFrame.Read(game), MapFrame.Read(small), null);
                 using (var image = new Bitmap(32, 32)) nav.SetAvatar(image);
                 var screen = new Rectangle(0, 0, 960, 540);
                 var map = new Rectangle(30, 12, 108, 108);
                 nav.Draw(g, screen, map, true, true);
                 Verify(nav.Active && nav.Obstacles.Length == 2, "arc and badge");
                 Verify(nav.Obstacles[1].Right < 480, "target east seen from south");
+                var player = new Rectangle(12, 250, 322, 278);
+                nav.Draw(g, screen, map, false, true, player);
+                Verify(!nav.Obstacles[0].IntersectsWith(player), "badge clear of player");
                 nav.SetAvatar(null);
-                nav.Analyze(game, game);
+                nav.Observe(MapFrame.Read(game), MapFrame.Read(game));
+                nav.Match(MapFrame.Read(game), MapFrame.Read(game), null);
                 nav.Draw(g, screen, map, false, true);
                 Verify(nav.Obstacles.Length == 1 && nav.Obstacles[0].Top > 270, "near ripple");
-                nav.Analyze(null, null);
-                nav.SetCue("向东北");
+                nav.Observe(MapFrame.Read(null), MapFrame.Read(null));
+                nav.Match(MapFrame.Read(null), MapFrame.Read(null), null);
+                nav.Observe(a, null);
+                Verify(nav.Arrow == -1,"never show local arrow when video is missing");
+                nav.Observe(a, MapFrame.Read(guide));
+                Verify(Math.Abs(nav.Arrow-150)<10, "only guide arrow");
                 nav.Draw(g, screen, map, true, true);
-                Verify(nav.Active && nav.Status.Contains("东北") && nav.Obstacles.Length == 1, "caption only");
+                Verify(nav.Active && nav.Obstacles.Length == 1, "video direction only");
             }
         }
     }

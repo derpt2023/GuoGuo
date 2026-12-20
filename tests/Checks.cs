@@ -85,6 +85,8 @@ namespace GuoGuo
             Expect(new Store(work).Root == newRoot && new Store(work).Data.Find("demo").favorite, "move");
             Expect(File.Exists(Path.Combine(newRoot,"library.json")), "library");
             CueTests.Run();
+            FrameCacheTests.Run();
+            AtlasTests.Run();
             Rectangle band = new Rectangle(0,0,640,90), msg = new Rectangle(48,0,100,30);
             Expect(Danmaku.FindLane(band, msg, new[]{msg}) == 30, "dodge");
             Expect(Danmaku.FindLane(band, msg, new[]{band}) == -1, "hidden");

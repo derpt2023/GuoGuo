@@ -20,9 +20,28 @@ namespace GuoGuo
         public static Rectangle Locate(Size size, MapRegion region)
         {
             int d = Math.Max(1, Math.Min(size.Width, (int)Math.Round(region.size * size.Height / 100)));
+            bool preset = region.DefaultLayout || (region.x == 10.83 && region.y == 12.59 && region.size == 16.48);
+            double span = preset ? size.Height*16d/9 : size.Width;
             return new Rectangle(
-                Math.Max(0, Math.Min(size.Width - d, (int)Math.Round(size.Width * region.x / 100) - d / 2)),
+                Math.Max(0, Math.Min(size.Width - d, (int)Math.Round(span * region.x / 100) - d / 2)),
                 Math.Max(0, Math.Min(size.Height - d, (int)Math.Round(size.Height * region.y / 100) - d / 2)), d, d);
+        }
+
+        public static Bitmap GuideMap(Bitmap frame, MapRegion region, out MapFrame guide)
+        {
+            var box = Locate(frame.Size,region);
+            var crop = frame.Clone(box,PixelFormat.Format32bppArgb);
+            guide = MapFrame.Read(crop);
+            if (!region.DefaultLayout || (guide!=null && guide.Arrow>=0)) return crop;
+            // A guide recorded on controller has a smaller circle further right.
+            var alternative = Locate(frame.Size,new MapRegion { x=10.83, y=12.59, size=16.48 });
+            var pad = frame.Clone(alternative,PixelFormat.Format32bppArgb);
+            var padFrame = MapFrame.Read(pad);
+            if (padFrame!=null && (padFrame.Arrow>=0 || (padFrame.Camera>=0 && (guide==null || guide.View<0))))
+            {
+                crop.Dispose(); guide=padFrame; return pad;
+            }
+            pad.Dispose(); return crop;
         }
 
         public static Bitmap CopyMap(Rectangle frame, MapRegion region)
@@ -45,6 +64,7 @@ namespace GuoGuo
     {
         OcrEngine engine;
         bool attempted;
+        public bool Available { get { return !attempted || engine != null; } }
         public string Status = "等待画面";
         public async Task<string> Read(Bitmap frame)
         {

@@ -3,18 +3,28 @@ using System;
 namespace GuoGuo
 {
     // Register two north-up maps of approximately equal scale. Coordinates are
-    // measured in radii. No conversion to metres is assumed.
+    // measured in radii. The standard minimap covers roughly 356 world units.
     internal sealed class MapMatch
     {
         const int Size = 48, R = Size / 2, MaxShift = 20;
         const int Span = 2 * MaxShift + 1;
+        // The standard 214 px HUD circle at 1080p uses the same world scale
+        // as a 156 px reference patch covering 260 m. One 256-tile pixel is 4 m.
+        internal const double MetresPerPixel = 4;
+        const double RadiusMetres = 214 * 260.0 / 156 / 2;
+        internal const double AtlasDiameter = RadiusMetres * 2 / MetresPerPixel;
         public readonly double X, Y, Distance;
         public readonly int Bearing;
-
-        MapMatch(int dx, int dy)
+        public int Metres { get { return (int)Math.Round(Distance * RadiusMetres); } }
+        public static MapMatch FromAtlas(int dx, int dy)
         {
-            X = (double)dx / R;
-            Y = (double)dy / R;
+            return new MapMatch(dx * MetresPerPixel / RadiusMetres, dy * MetresPerPixel / RadiusMetres);
+        }
+
+        MapMatch(double dx, double dy)
+        {
+            X = dx;
+            Y = dy;
             Distance = Math.Sqrt(X * X + Y * Y);
             Bearing = (360 + (int)Math.Round(180 * Math.Atan2(X, -Y) / Math.PI)) % 360;
         }
@@ -94,7 +104,7 @@ namespace GuoGuo
                 if (scores[i] > best - 0.09 &&
                     (Math.Abs(i % Span - MaxShift - bx) > 2 || Math.Abs(i / Span - MaxShift - by) > 2))
                     return null;
-            return new MapMatch(bx, by);
+            return new MapMatch((double)bx/R, (double)by/R);
         }
     }
 }

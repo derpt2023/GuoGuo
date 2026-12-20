@@ -9,9 +9,8 @@ namespace GuoGuo
     // All directions use map coordinates. 0 = north, 90 = east, increasing clockwise.
     internal sealed class MapFrame
     {
-        const int Radius = 80, Size = Radius * 2;
-        const int Half = 16, Side = 2 * Half;
-        static readonly float[][] Arrows = CreateArrows();
+        internal const int Size = 160;
+        const int Radius = Size / 2;
         readonly byte[] pixels = new byte[Size * Size * 4];
         public readonly int Arrow, Camera;
         public int View { get { return Camera >= 0 ? Camera : Arrow; } }
@@ -38,75 +37,8 @@ namespace GuoGuo
                 finally { square.UnlockBits(bits); }
             }
             bool cyan;
-            Arrow = ReadArrow(out cyan);
+            Arrow = ArrowReader.Read(pixels, out cyan);
             Camera = cyan ? ReadCamera(source.Width < 84 ? 6 : 3) : -1;
-        }
-
-        // Generated once from an analytic dart shape, including the notch in its tail.
-        static float[][] CreateArrows()
-        {
-            var patterns = new float[72][];
-            for (int k = 0; k < patterns.Length; k++)
-            {
-                var template = patterns[k] = new float[Side * Side];
-                double s = Math.Sin(k * Math.PI / 36), c = Math.Cos(k * Math.PI / 36);
-                for (int y = 0; y < Side; y++)
-                for (int x = 0; x < Side; x++)
-                {
-                    double dx = (x + 0.5 - Half) / Radius, dy = (y + 0.5 - Half) / Radius;
-                    double along = dx * s - dy * c, across = Math.Abs(dx * c + dy * s);
-                    double edge = Math.Min((0.11 - along) * 0.525 - across, along + 0.066 + across * 0.23);
-                    template[y * Side + x] = (float)Math.Max(0, Math.Min(1, 0.5 + edge * 42));
-                }
-            }
-            return patterns;
-        }
-
-        int ReadArrow(out bool cyan)
-        {
-            var mask = new float[Side * Side];
-            double mass = 0, mx = 0, my = 0;
-            for (int y = 0; y < Side; y++)
-            for (int x = 0; x < Side; x++)
-            {
-                int i = 4 * ((Radius - Half + y) * Size + Radius - Half + x);
-                int excess = Math.Min(pixels[i], pixels[i + 1]) - pixels[i + 2];
-                float weight = Math.Min(1, Math.Max(0, (excess - 63) / 130f)) *
-                               Math.Min(1, Math.Max(0, (pixels[i] - 145) / 70f));
-                mask[y * Side + x] = weight;
-                mass += weight;
-                mx += weight * (x + 0.5 - Half);
-                my += weight * (y + 0.5 - Half);
-            }
-            cyan = mass > 19 && mass < 290 && Math.Abs(mx) < mass * 7 && Math.Abs(my) < mass * 7;
-            if (!cyan || mass < 47) return -1;
-            mx /= mass;
-            my /= mass;
-            int angle = -1;
-            double best = 0, rival = 0;
-            var scores = new double[Arrows.Length];
-            for (int k = 0; k < Arrows.Length; k++)
-            {
-                // The arrow's centre of mass sits just behind its pivot.
-                int dx = (int)Math.Round(mx + 1.25 * Math.Sin(k * Math.PI / 36));
-                int dy = (int)Math.Round(my - 1.25 * Math.Cos(k * Math.PI / 36));
-                if (Math.Abs(dx) > 4 || Math.Abs(dy) > 4) continue;
-                float[] template = Arrows[k];
-                double dot = 0, norm = 0;
-                for (int y = 4; y < Side - 4; y++)
-                for (int x = 4; x < Side - 4; x++)
-                {
-                    float value = template[y * Side + x];
-                    dot += value * mask[(y + dy) * Side + x + dx];
-                    norm += value * value;
-                }
-                scores[k] = (2 * dot - norm) / mass - 0.005 * (dx * dx + dy * dy);
-                if (scores[k] > best) { angle = k * 5; best = scores[k]; }
-            }
-            for (int k = 0; k < scores.Length; k++)
-                if (Math.Abs(angle - 5 * k) > 40 && Math.Abs(angle - 5 * k) < 320)
-                    rival = Math.Max(rival, scores[k]);
-            return best > 0.48 && best - rival > 0.010 ? angle : -1;
         }
 
         // Detect rising and falling edges of the translucent field of view.
@@ -142,6 +74,24 @@ namespace GuoGuo
                 }
             }
             return best >= 1060 ? angle : -1;
+        }
+
+        // Grayscale box sample relative to the centre. Exclude bright HUD markers.
+        internal int Light(double x, double y, int step)
+        {
+            int r=step==1 ? 1 : 3;
+            int cx=(int)Math.Floor(Radius+x), cy=(int)Math.Floor(Radius+y);
+            if(cx<r || cy<r || cx>=Size-r || cy>=Size-r) return -1;
+            int value=0;
+            for(int j=cy-r;j<=cy+r;j++)
+            for(int i=cx-r;i<=cx+r;i++)
+            {
+                int p=4*(j*Size+i);
+                int l=(29*pixels[p]+150*pixels[p+1]+77*pixels[p+2]) >> 8;
+                if(l>213) return -1;
+                value+=l;
+            }
+            return value/((r*2+1)*(r*2+1));
         }
 
         // Mean luminance and a blue-red colour coordinate over a 3x3 patch.
