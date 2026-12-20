@@ -1,0 +1,8 @@
+.cache/
+dist/
+artifacts/
+*.user
+.vs/
+.vscode/
+*.pdb
+*.log

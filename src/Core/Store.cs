@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
+
+namespace GuoGuo
+{
+    // All positions are relative to the frame, not tied to a specific monitor or resolution.
+    internal sealed class MapRegion
+    {
+        public double x = 8.7, y = 14.8, size = 19.0;
+        public void Validate()
+        {
+            x = Math.Max(0, Math.Min(100, x));
+            y = Math.Max(0, Math.Min(100, y));
+            size = Math.Max(4, Math.Min(65, size));
+        }
+    }
+
+    internal sealed class Preferences
+    {
+        public bool direction = true, radar, immersive, hole = true, dodge;
+        public bool autoPause = true, fade = true, ocr = true, pinned = true;
+        public bool danmaku, dialog, selectOptions, minimize, global;
+        public int opacity = 95, chatOpacity = 90, chatSize = 24, chatSpeed = 125;
+        public string chatArea = "top";
+        public MapRegion gameMap = new MapRegion(), videoMap = new MapRegion();
+        public Dictionary<string,string> keys = Hotkeys.Defaults;
+        public void Validate()
+        {
+            if (keys == null || gameMap == null || videoMap == null) throw new InvalidDataException("配置项缺失");
+            string problem = Hotkeys.Validate(keys);
+            if (problem != null) throw new InvalidDataException(problem);
+            gameMap.Validate(); videoMap.Validate();
+            opacity = Math.Max(15, Math.Min(100, opacity));
+            chatOpacity = Math.Max(10, Math.Min(100, chatOpacity));
+            chatSize = Math.Max(14, Math.Min(54, chatSize));
+            chatSpeed = Math.Max(50, Math.Min(360, chatSpeed));
+            if (chatArea != "bottom" && chatArea != "full") chatArea = "top";
+        }
+    }
+
+    internal sealed class Entry
+    {
+        public string source, title, date;
+        public double seconds;
+        public bool favorite;
+    }
+
+    internal sealed class Library
+    {
+        public Preferences prefs = new Preferences();
+        public List<Entry> items = new List<Entry>();
+        public int left, top, width, height;
+        public Entry Find(string source) { return items.Find(x => x.source == source); }
+        public Entry Visit(string source)
+        {
+            Entry entry = Find(source) ?? new Entry { source = source, title = source };
+            items.Remove(entry);
+            entry.date = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            items.Insert(0, entry);
+            foreach (var old in items.Where(x => !x.favorite).Skip(150).ToArray()) items.Remove(old);
+            return entry;
+        }
+
+        public void Validate()
+        {
+            if (prefs == null || items == null || items.Any(x => x == null || String.IsNullOrWhiteSpace(x.source)))
+                throw new InvalidDataException("攻略记录格式不正确");
+            prefs.Validate();
+        }
+    }
+
+    internal sealed class Store
+    {
+        internal static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 8388608 };
+        readonly string location;
+        public string Root { get; private set; }
+        public string Warning { get; private set; }
+        public Library Data { get; private set; }
+        public Store(string local)
+        {
+            location = Path.Combine(local, "location.txt");
+            Root = File.Exists(location) ? File.ReadAllText(location).Trim() : Path.Combine(local, "Data");
+            if (!Path.IsPathRooted(Root)) throw new InvalidDataException("存储位置无效，请检查 " + location);
+            Directory.CreateDirectory(Root);
+            string file = Path.Combine(Root, "library.json");
+            if (File.Exists(file))
+            {
+                try { Data = Read(file); }
+                catch (Exception)
+                {
+                    string bad = file + ".invalid-" + DateTime.Now.ToString("yyyyMMddHHmmssfff");
+                    File.Move(file, bad);
+                    try { Data = Read(file + ".bak"); } catch (Exception) { Data = new Library(); }
+                    Warning = "已恢复可用配置，损坏的记录已另存到 " + bad;
+                }
+            }
+            else Data = new Library();
+        }
+
+        static Library Read(string path)
+        {
+            Library value = Json.Deserialize<Library>(File.ReadAllText(path));
+            value.Validate();
+            return value;
+        }
+
+        static void AtomicWrite(string path, string text)
+        {
+            string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tmp, text, new UTF8Encoding(false));
+                if (File.Exists(path)) File.Replace(tmp, path, path + ".bak", true);
+                else File.Move(tmp, path);
+            }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        }
+
+        public void Save() { AtomicWrite(Path.Combine(Root, "library.json"), Json.Serialize(Data)); }
+
+        // Don't copy locked browser profiles or overwrite existing libraries.
+        public bool Choose(string target, bool useExisting)
+        {
+            target = Path.GetFullPath(target);
+            if (String.Equals(target, Root, StringComparison.OrdinalIgnoreCase)) return false;
+            Directory.CreateDirectory(target);
+            string file = Path.Combine(target, "library.json");
+            if (File.Exists(file))
+            {
+                if (!useExisting) throw new IOException("目标位置已有攻略库");
+                Read(file);
+            }
+            else File.WriteAllText(file, Json.Serialize(Data), new UTF8Encoding(false));
+            Directory.CreateDirectory(Path.GetDirectoryName(location));
+            AtomicWrite(location, target);
+            return true;
+        }
+    }
+}
