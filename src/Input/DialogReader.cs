@@ -1,0 +1,196 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+namespace GuoGuo
+{
+    internal enum DialogKind { None, Next, Option }
+
+    // Read just the caption and option strips. Coordinates in the detector are
+    // normalized to 720 lines, independent of the launcher's display scaling.
+    internal sealed class DialogReader
+    {
+        private readonly bool starRail;
+        private readonly double scale;
+        private readonly Rectangle client;
+        private int[] pixels;
+        private int width, height;
+        private Rectangle sample;
+
+        internal DialogReader(Rectangle client, bool starRail)
+        {
+            this.client = client;
+            this.starRail = starRail;
+            scale = client.Height / 720.0;
+        }
+
+        // Passing an image instead of a live desktop allows deterministic tests.
+        private void Read(Rectangle region, Bitmap image)
+        {
+            sample = region;
+            width = (int)Math.Round(region.Width / scale);
+            height = (int)Math.Round(region.Height / scale);
+            using (var source = new Bitmap(region.Width, region.Height))
+            using (var target = new Bitmap(width, height))
+            {
+                using (var graphics = Graphics.FromImage(source))
+                {
+                    if (image == null) graphics.CopyFromScreen(region.Location, Point.Empty, region.Size);
+                    else graphics.DrawImage(image, new Rectangle(Point.Empty, region.Size), region, GraphicsUnit.Pixel);
+                }
+                using (var graphics = Graphics.FromImage(target))
+                    graphics.DrawImage(source, 0, 0, width, height);
+                pixels = new int[width * height];
+                var data = target.LockBits(new Rectangle(0, 0, width, height),
+                                           ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                try { Marshal.Copy(data.Scan0, pixels, 0, pixels.Length); }
+                finally { target.UnlockBits(data); }
+            }
+        }
+
+        private Point ScreenPoint(int x, int y)
+        {
+            return new Point(sample.X + (int)Math.Round(x * scale),
+                             sample.Y + (int)Math.Round(y * scale));
+        }
+
+        internal DialogKind Detect(Bitmap image, bool options, out Point point)
+        {
+            point = Point.Empty;
+            double aspect = (double)client.Width / client.Height;
+            if (client.Height < 480 || aspect < 1.3 || aspect > 2.6) return DialogKind.None;
+            int half = (int)Math.Round(144 * scale);
+            int rows = (int)Math.Round(216 * scale);
+            Read(new Rectangle(client.Left + client.Width / 2 - half, client.Bottom - rows, half * 2, rows), image);
+            if (!Caption()) return DialogKind.None;
+            if (Advance(out point)) return DialogKind.Next;
+            if (!options) return DialogKind.None;
+            Read(new Rectangle(client.Left + client.Width * 59 / 100, client.Top + client.Height / 4,
+                client.Width * 32 / 100, client.Height * 54 / 100), image);
+            if (Choice(out point)) return DialogKind.Option;
+            return DialogKind.None;
+        }
+
+        private bool Gold(int x, int y)
+        {
+            int rgb = pixels[y * width + x];
+            int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+            return r > 162 && g > 119 && r >= g + 5 && r < g + 104 &&
+                   (starRail ? g > b + 13 && g < b + 90 : g > b + 65);
+        }
+
+        private bool Light(int x, int y)
+        {
+            int rgb = pixels[y * width + x];
+            return (rgb & 255) > 204 && ((rgb >> 8) & 255) > 204 && ((rgb >> 16) & 255) > 204;
+        }
+
+        // Look for colored strokes across the center followed by a distinct
+        // line of pale strokes. A solid patch of sky or terrain does not count.
+        private bool Caption()
+        {
+            int center = width / 2;
+            int upper = starRail ? 22 : 35, lower = starRail ? 68 : 96;
+            int left = 0, right = 0, sum = 0;
+            for (int y = upper; y < lower; y++)
+                for (int x = center - 56; x < center + 56; x++)
+                    if (Gold(x, y) && !Gold(x - 2, y))
+                    {
+                        if (x < center) left++; else right++;
+                        sum += y;
+                    }
+            if (left < 5 || right < 5 || left + right < 24) return false;
+            int nameY = sum / (left + right);
+            return Text(8, width - 8, nameY + 14, nameY + 59);
+        }
+
+        private bool Text(int fromX, int toX, int fromY, int toY)
+        {
+            int rows = 0, strokes = 0;
+            for (int y = fromY; y < toY; y++)
+            {
+                int edges = 0;
+                for (int x = fromX; x < toX; x++)
+                    if (Light(x, y) && !Light(x - 2, y)) edges++;
+                if (edges >= 3) rows++;
+                strokes += edges;
+            }
+            return rows >= 5 && strokes >= 35;
+        }
+
+        private bool Advance(out Point point)
+        {
+            point = Point.Empty;
+            int center = width / 2;
+            // The ready marker is a small gold diamond (Genshin) or
+            // chevron (Star Rail). It moves up/down slightly between frames.
+            for (int y = height - 66; y < height - 10; y++)
+            {
+                if (!Gold(center, y)) continue;
+                int left = 0, right = 0, outside = 0;
+                for (int dy = -8; dy <= 8; dy++)
+                {
+                    for (int dx = 1; dx <= 9; dx++)
+                    {
+                        if (Gold(center - dx, y + dy)) left++;
+                        if (Gold(center + dx, y + dy)) right++;
+                    }
+                    if (Gold(center - 13, y + dy) || Gold(center + 13, y + dy)) outside++;
+                }
+                if (left >= 4 && right >= 4 && Math.Abs(left - right) <= 25 &&
+                    left + right < 132 && outside <= 2)
+                {
+                    point = ScreenPoint(center, y);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool Choice(out Point point)
+        {
+            point = Point.Empty;
+            // Ordinary speech bubbles have three dark holes and a light
+            // upper/lower body. Star Rail also uses a right-facing arrow.
+            for (int y = 17; y < height - 17; y++)
+                for (int x = Math.Max(16, width / 7); x < width - 96; x++)
+                {
+                    if (!Light(x, y - 4) || !Light(x, y + 4) || Light(x - 14, y)
+                        || Light(x + 14, y) || Light(x, y - 13) || Light(x, y + 13)) continue;
+                    bool bubble = !Light(x, y) && Light(x - 3, y) && Light(x + 3, y)
+                                  && (!Light(x - 6, y) || !Light(x - 5, y) || !Light(x - 7, y))
+                                  && (!Light(x + 6, y) || !Light(x + 5, y) || !Light(x + 7, y))
+                                  && Light(x - 5, y - 4) && Light(x + 5, y - 4)
+                                  && Light(x - 5, y + 4) && Light(x + 5, y + 4)
+                                  && (Light(x - 10, y) || Light(x - 9, y) || Light(x - 8, y))
+                                  && (Light(x + 10, y) || Light(x + 9, y) || Light(x + 8, y));
+                    bool arrow = starRail && Light(x, y) && Light(x - 6, y) && Light(x + 6, y)
+                                 && Light(x + 1, y - 6) && Light(x + 1, y + 6)
+                                 && Light(x + 3, y - 4) && Light(x + 3, y + 4)
+                                 && Light(x - 4, y - 1) && Light(x - 4, y + 1)
+                                 && !Light(x - 6, y - 5) && !Light(x - 6, y + 5)
+                                 && !Light(x + 7, y - 6) && !Light(x + 7, y + 6);
+                    if ((bubble || arrow) && BorderClear(x, y) && Text(x + 17, x + 96, y - 12, y + 13))
+                    {
+                        point = ScreenPoint(x, y);
+                        return true;
+                    }
+                }
+            return false;
+        }
+
+        private bool BorderClear(int x, int y)
+        {
+            int lit = 0;
+            for (int step = -10; step <= 10; step += 2)
+            {
+                if (Light(x - 15, y + step)) lit++;
+                if (Light(x + 15, y + step)) lit++;
+                if (Light(x + step, y - 14)) lit++;
+                if (Light(x + step, y + 14)) lit++;
+            }
+            return lit <= 3;
+        }
+    }
+}
