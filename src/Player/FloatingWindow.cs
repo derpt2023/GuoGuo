@@ -21,7 +21,8 @@ namespace GuoGuo
         int border, bar, unit, hover = -1;
         readonly string[] controls = { "×", "□", "网页", "1×", "静音", "播放" };
         string Mode { get { return immersive ? "immersive" : page ? "page" : "focus"; } }
-        bool passive;
+        bool passive, anchored;
+        Rectangle freeBounds;
         protected override bool ShowWithoutActivation { get { return immersive || passive; } }
 
         public void Reveal()
@@ -29,6 +30,27 @@ namespace GuoGuo
             passive = true;
             try { Show(); }
             finally { passive = false; }
+        }
+
+        public void AnchorTo(bool fixedCorner, Rectangle game)
+        {
+            if (!fixedCorner)
+            {
+                if (anchored && !freeBounds.IsEmpty) Bounds = freeBounds;
+                anchored = false;
+                return;
+            }
+            if (WindowState != FormWindowState.Normal) return;
+            if (!anchored) freeBounds = Bounds;
+            anchored = true;
+            var area = game.IsEmpty ? Screen.FromControl(this).WorkingArea : game;
+            // A 480x270 viewport on a 1920x1080 client. Decode at source
+            // resolution independently of this on-screen footprint.
+            int width = Math.Max(MinimumSize.Width - Padding.Horizontal,
+                Math.Min(area.Width / 4, area.Height * 4 / 9));
+            int height = width * 9 / 16 + Padding.Vertical;
+            var box = new Rectangle(area.Left + 12, area.Bottom - height - 12, width + Padding.Horizontal, height);
+            if (Bounds != box) Bounds = box;
         }
 
         void BuildWindow()
@@ -197,7 +219,7 @@ namespace GuoGuo
             base.OnMouseDown(e);
             if (immersive || e.Button != MouseButtons.Left || Hit(e.Location) >= 0) return;
             if (e.Clicks == 2) MaximizeOrRestore();
-            else if (WindowState == FormWindowState.Normal)
+            else if (!anchored && WindowState == FormWindowState.Normal)
             {
                 ReleaseCapture();
                 SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero);
@@ -229,7 +251,7 @@ namespace GuoGuo
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            if (m.Msg != 0x84 || immersive || WindowState != FormWindowState.Normal) return;
+            if (m.Msg != 0x84 || immersive || anchored || WindowState != FormWindowState.Normal) return;
             Point p = PointToClient(Cursor.Position);
             bool l = p.X < border, r = p.X >= Width - border, t = p.Y < border, b = p.Y >= Height - border;
             if (l || r || b || t) m.Result = (IntPtr)(t ? (l ? 13 : r ? 14 : 12) : b ? (l ? 16 : r ? 17 : 15) : l ? 10 : 11);

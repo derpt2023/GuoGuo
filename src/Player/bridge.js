@@ -14,11 +14,10 @@
     started = false,
     video = null,
     fitted = null;
-  let previous = '',
-    style,
+  let style,
     lastStatus = '';
   const player =
-    '.bpx-player-video-area, .bpx-player-container, .bilibili-player, .bilibili-live-player-video-area, #live-player, #bilibili-player';
+    '.bpx-player-video-area, .bpx-player-container, .bilibili-player, .live-player-mounter, .bilibili-live-player-video-area, #live-player, #bilibili-player';
   const captions =
     '.bili-subtitle-x-subtitle-panel-major-group,.bili-subtitle-x-subtitle-panel-minor-group,.bpx-player-subtitle-panel-text,.subtitle-item-text';
   const styles = [
@@ -64,6 +63,111 @@
     fit();
   }
 
+  // Deliberately use only the video pixels (no controls, captions or danmaku).
+  // A tainted canvas or protected player falls back to WebView2's preview.
+  const frames = new Map();
+  let blockedUntil = 0;
+  window.__guoguoVideoFrame = (cornerOnly = false) => {
+    if (!video?.isConnected || video.readyState < 2 || performance.now() < blockedUntil) return null;
+    const { videoWidth: w, videoHeight: h } = video;
+    if (w < 32 || h < 32) return null;
+    try {
+      const k = Math.min(1, 1920 / w, 1080 / h);
+      // Both default minimaps fit in the first 30% of the image height.
+      // Preserve the height for the HUD coordinate system in Frames.Locate.
+      const height = Math.round(h * k);
+      const width = Math.min(Math.round(w * k), cornerOnly ? Math.ceil(.30 * height) : Infinity);
+      const rows = cornerOnly ? Math.min(height, Math.ceil(.25 * height)) : height;
+      let frame = frames.get(cornerOnly);
+      if (!frame || frame.width !== width || frame.height !== height) {
+        frame = document.createElement('canvas');
+        frame.width = width;
+        frame.height = height;
+        frames.set(cornerOnly, frame);
+      }
+      frame.getContext('2d', { alpha: false }).drawImage(video,
+        0, 0, Math.min(w, width / k), Math.min(h, rows / k), 0, 0, width, rows);
+      const result = frame.toDataURL('image/jpeg', .92);
+      if (!result.startsWith('data:image/jpeg;base64,') || result.length > 4194327) return null;
+      return result.slice(23);
+    } catch {
+      frames.clear();
+      blockedUntil = performance.now() + 5000;
+      return null;
+    }
+  };
+
+  // Select only choices that the site presents as available to this viewer.
+  // Stop applying preferences after startup so manual changes stay in effect.
+  let preferences, pending, preferenceTimer, mediaAddress;
+  function configurePlayback(danmaku, highest) {
+    preferences = { danmaku, highest };
+    mediaAddress = location.pathname + location.search;
+    pending = { dm: true, quality: !!highest, tries: 0 };
+    clearInterval(preferenceTimer);
+    preferenceTimer = setInterval(() => {
+      if (++pending.tries > 32 || (!pending.dm && !pending.quality)) {
+        clearInterval(preferenceTimer);
+        return;
+      }
+      if (!video?.isConnected || !video.videoWidth) return;
+      if (live) applyLivePreferences();
+      else applyVideoPreferences();
+    }, 500);
+  }
+
+  function unlocked(item) {
+    return !item.matches('[disabled],[aria-disabled="true"],.disabled,.bpx-state-disabled') &&
+      !item.querySelector('[class*="badge-needlogin"],[class*="badge-bigvip"],[class*="badge-pay"]') &&
+      !/登录|会员|付费|购买|试用|专享|解锁/.test(item.textContent);
+  }
+
+  function applyVideoPreferences() {
+    const box = video.closest('.bpx-player-container, .bilibili-player') || document;
+    const dm = box.querySelector('.bpx-player-dm-switch input[type=checkbox], .bui-danmaku-switch-input');
+    if (pending.dm && dm && !dm.disabled) {
+      if (dm.checked !== preferences.danmaku) dm.click();
+      pending.dm = dm.checked !== preferences.danmaku;
+    }
+    if (pending.quality) {
+      const menu = box.querySelectorAll('.bpx-player-ctrl-quality-menu-item[data-value]');
+      // Bilibili orders this menu from the highest stream down to Auto (0).
+      const best = [...menu].find((item) => +item.dataset.value > 0 && unlocked(item));
+      if (!best) return;
+      pending.quality = false;
+      if (!best.classList.contains('bpx-state-active')) best.click();
+    }
+  }
+
+  function applyLivePreferences() {
+    // Live mounts controls and text labels on hover. Never guess icon order.
+    const show = (el, type) => el?.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    show(video, 'mousemove');
+    const controls = video.closest('.live-player-mounter')?.querySelector('.live-web-player-controller');
+    if (!controls) return;
+    if (pending.dm) {
+      const toggles = controls.querySelectorAll('.right-area .tip-wrap');
+      for (const node of toggles) show(node, 'mouseenter');
+      const control = [...toggles].find((node) => /^(开启|打开|关闭)弹幕$/.test(trim(node.querySelector('.tip')?.textContent)));
+      if (control) {
+        const enabled = trim(control.querySelector('.tip').textContent) === '关闭弹幕';
+        if (enabled !== preferences.danmaku) control.querySelector('.icon')?.click();
+        pending.dm = false;
+        for (const node of toggles) show(node, 'mouseleave');
+      }
+    }
+    if (pending.quality) {
+      const menu = controls.querySelector('.quality-wrap');
+      show(menu, 'mouseenter');
+      const best = [...controls.querySelectorAll('.quality-wrap .list-it')].find((item) =>
+        !item.textContent.includes('自动') && unlocked(item));
+      if (!best) return;
+      if (!best.classList.contains('selected')) best.click();
+      pending.quality = false;
+      show(menu, 'mouseleave');
+    }
+  }
+
   function activeText() {
     for (const track of video.textTracks) {
       if (track.mode === 'showing' && track.activeCues?.length) {
@@ -98,23 +202,42 @@
     return !!(field?.isContentEditable || field?.matches('input,textarea,select,iframe,[role="textbox"]'));
   }
 
-  function play() {
+  let transportRevision = 0;
+  function play(automatic = false) {
     const requested = video;
+    const revision = transportRevision;
     requested.play().catch((error) => {
-      // Site code may replace a pending play request with its own muted autoplay.
-      if (error.name === 'NotAllowedError')
-        setTimeout(() => {
-          if (requested === video && video.paused && !video.currentTime) send({ kind: 'blocked' });
-        }, 1500);
+      if (error.name !== 'NotAllowedError') return;
+      // Give the page time to start its own player first. Only retry the
+      // initial autoplay request, never override pause or a user command.
+      const at = requested.currentTime;
+      setTimeout(async () => {
+        if (requested !== video || !requested.isConnected || !requested.paused ||
+            revision !== transportRevision || requested.currentTime !== at) return;
+        if (automatic && !requested.muted) {
+          requested.muted = true;
+          try {
+            await requested.play();
+            if (revision === transportRevision && requested === video) send({ kind: 'mutedStart' });
+            return;
+          } catch {
+            if (revision !== transportRevision || requested !== video) return;
+            requested.muted = false;
+          }
+        }
+        send({ kind: 'blocked' });
+      }, 800);
     });
   }
 
   function update() {
     if (!video?.isConnected || (!video.videoWidth && !video.error)) detect();
+    if (preferences && mediaAddress !== location.pathname + location.search)
+      configurePlayback(preferences.danmaku, preferences.highest);
     if (!started && video?.readyState >= 1) {
       started = true;
       if (!live && resume > 0 && resume < video.duration - 2) video.currentTime = resume;
-      if (video.paused && !video.ended) play();
+      if (video.paused && !video.ended) play(true);
     }
     const info = {
       kind: 'progress',
@@ -141,10 +264,17 @@
       if (data.resume > 0 && !started) resume = data.resume;
       detect();
     }
+    if (!local && typeof data.siteDanmaku === 'boolean') {
+      configurePlayback(data.siteDanmaku, data.siteHighest);
+    }
     if (!video) return;
+    if (data.action) transportRevision++;
     switch (data.action) {
       case 'toggle':
         video.paused ? play() : video.pause();
+        break;
+      case 'play':
+        if (video.paused) play();
         break;
       case 'pause':
         video.pause();

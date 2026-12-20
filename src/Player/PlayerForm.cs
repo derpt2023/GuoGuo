@@ -21,10 +21,12 @@ namespace GuoGuo
         Uri target;
         double resume;
         double[] viewport;
-        bool editing, ready, problem;
+        bool editing, ready, problem, playing;
+        bool siteDanmaku = true, siteHighest = true;
         bool ClosedOrClosing { get { return IsDisposed || Disposing; } }
 
         public event Action<string> Subtitle, Danmaku, Notice;
+        public event Action Resumed;
         public double Seconds { get; private set; }
         public string Source { get; private set; }
         public string VideoTitle { get; private set; }
@@ -67,21 +69,12 @@ namespace GuoGuo
         {
             try
             {
-                var env = await CoreWebView2Environment.CreateAsync(null, profile);
+                var env = await BiliProfile.Open(profile);
                 if (ClosedOrClosing) return;
                 await view.EnsureCoreWebView2Async(env);
                 if (ClosedOrClosing) return;
                 var core = view.CoreWebView2;
-                core.Settings.AreHostObjectsAllowed = false;
-                core.Settings.AreDevToolsEnabled = false;
-                core.Settings.AreDefaultContextMenusEnabled = false;
-                core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-                core.Settings.IsStatusBarEnabled = false;
-                core.Settings.IsPasswordAutosaveEnabled = false;
-                core.Settings.IsGeneralAutofillEnabled = false;
-                core.PermissionRequested += (s,e) => e.State = e.PermissionKind == CoreWebView2PermissionKind.Autoplay
-                    ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
-                core.LaunchingExternalUriScheme += (s,e) => e.Cancel = true;
+                BiliProfile.Configure(core, true);
                 core.DownloadStarting += (s,e) => {
                     e.Cancel = true;
                     if (target.IsFile) Alert("系统暂不支持此视频格式，请换用 H.264 MP4");
@@ -90,7 +83,7 @@ namespace GuoGuo
                 core.NavigationStarting += (s,e) =>
                 {
                     if (!Approved(e.Uri)) { e.Cancel = true; return; }
-                    ready = problem = editing = false;
+                    ready = problem = editing = playing = false;
                     viewport = null;
                     previous = "";
                 };
@@ -141,13 +134,16 @@ namespace GuoGuo
             {
                 case "ready":
                     ready = true;
-                    Post(new { mode = Mode, resume });
+                    Post(new { mode = Mode, resume, siteDanmaku, siteHighest });
                     break;
                 case "editing":
                     editing = data.editing;
                     break;
                 case "blocked":
                     Alert("请点击浮窗里的播放键开始播放");
+                    break;
+                case "mutedStart":
+                    Alert("已静音播放，点「有声」打开声音");
                     break;
                 case "chat":
                     if (Danmaku != null && !String.IsNullOrWhiteSpace(data.text) && data.text.Length <= 250)
@@ -164,6 +160,9 @@ namespace GuoGuo
                     if (data.seconds >= 0 && data.seconds < 1e9) Seconds = data.seconds;
                     if (!target.IsFile && !String.IsNullOrWhiteSpace(data.title)) VideoTitle = data.title;
                     if (viewport != null) resume = 0;
+                    bool resumed = !playing && data.playing;
+                    playing = data.playing;
+                    if (resumed && Resumed != null) Resumed();
                     string line = track != null ? track.At(Seconds) : data.caption ?? "";
                     if (line != previous)
                     {
@@ -189,11 +188,19 @@ namespace GuoGuo
             catch (InvalidOperationException) { ready = false; }
         }
 
+        public void SetBiliOptions(bool danmaku, bool highest)
+        {
+            if (siteDanmaku == danmaku && siteHighest == highest) return;
+            siteDanmaku = danmaku;
+            siteHighest = highest;
+            Post(new { siteDanmaku, siteHighest });
+        }
+
         public void Command(string action)
         {
             switch (action)
             {
-                case "toggle": case "pause": case "back": case "forward": case "speed": case "mute":
+                case "toggle": case "play": case "pause": case "back": case "forward": case "speed": case "mute":
                     Post(new { action });
                     break;
             }

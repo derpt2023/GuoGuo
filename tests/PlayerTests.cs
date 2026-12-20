@@ -1,4 +1,6 @@
 using System;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
 
@@ -10,6 +12,29 @@ namespace GuoGuo
         {
             using (Stream bridge = Assembly.GetExecutingAssembly().GetManifestResourceStream("GuoGuo.Player.bridge.js"))
                 Expect(bridge != null && bridge.Length > 0, "missing embedded script");
+            Expect(BiliLoginForm.IsOfficial(BiliLoginForm.SignIn), "login page");
+            Expect(BiliLoginForm.IsOfficial("https://account.bilibili.com/account/home"), "login return");
+            foreach (string fake in new[] { "http://passport.bilibili.com/login", "https://passport.bilibili.com.invalid/",
+                "https://www.bilibili.com:9443/", "https://passport.bilibili.com@elsewhere.invalid/",
+                "https://elsewhere.invalid@passport.bilibili.com/", "file:///C:/tmp/signin.html" })
+                Expect(!BiliLoginForm.IsOfficial(fake), "unsafe account page " + fake);
+            using (var image = new Bitmap(64,48))
+            using (var stream = new MemoryStream())
+            {
+                image.Save(stream, ImageFormat.Jpeg);
+                byte[] bytes = stream.ToArray();
+                Expect(PlayerForm.ValidSourceJpeg(bytes), "source frame");
+                int start = 2;
+                while (bytes[start + 1] != 192)
+                    start += 2 + bytes[start + 2] * 256 + bytes[start + 3];
+                bytes[start + 7] = 8;
+                Expect(!PlayerForm.ValidSourceJpeg(bytes), "oversized source frame");
+                bytes[start + 7] = 0;
+                bytes[start + 5] = 5;
+                Expect(!PlayerForm.ValidSourceJpeg(bytes), "oversized frame height");
+                Array.Resize(ref bytes, start + 6);
+                Expect(!PlayerForm.ValidSourceJpeg(bytes), "truncated source frame");
+            }
             var srt = SubtitleTrack.Parse("\uFEFF1\r\n00:00:05,200 --> 00:00:06,500\r\n开宝箱\r\n\r\n" +
                 "2\r\n00:00:01,000 --> 00:00:03,000\r\n<i>请</i>\r\n清怪\r\n");
             Expect(srt.At(0) == "" && srt.At(1) == "请 清怪", "SRT boundary");
