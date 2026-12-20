@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'">
+<title>锅锅</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="icons.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<aside>
+  <div class="brand drag"><img src="logo.svg" alt=""><div>锅锅<small>GUOGUO</small></div></div>
+  <nav id="nav"></nav>
+  <div class="spacer"></div>
+  <div class="footnav" id="footnav"></div>
+  <div class="version"><i></i> v0.1.0 <span>预览版</span></div>
+</aside>
+<main>
+  <header class="drag"><h1></h1><div class="spacer"></div>
+    <button id="game" data-page="help" title="查看使用说明"><i></i><span>等待游戏</span></button>
+    <div id="windows"></div>
+  </header>
+  <section id="page"></section>
+</main>
+<div id="toast" role="status"></div>
+</body></html>
