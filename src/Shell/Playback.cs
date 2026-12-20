@@ -10,12 +10,29 @@ namespace GuoGuo
     internal sealed partial class Launcher
     {
         PlayerForm player;
+        BiliLoginForm login;
         Entry current;
         readonly Cues cues = new Cues();
-        DateTime lastSave, lastCue, lastTrack;
+        DateTime lastSave, lastTrack;
         string subtitle = "";
         bool faded;
         int generation;
+        string Profile { get { return Path.Combine(store.Root, "Browser"); } }
+
+        void Login()
+        {
+            if (login == null || login.IsDisposed)
+            {
+                login = new BiliLoginForm(Profile);
+                login.Icon = Icon;
+                login.Show(this);
+            }
+            else
+            {
+                login.WindowState = FormWindowState.Normal;
+                login.Activate();
+            }
+        }
 
         internal static string Normalize(string input)
         {
@@ -54,7 +71,7 @@ namespace GuoGuo
         {
             string src = Normalize(value);
             if (player != null) player.Close();
-            var next = new PlayerForm(Path.Combine(store.Root, "Browser"));
+            var next = new PlayerForm(Profile);
             player = next;
             generation++;
             if (Data.width >= 220 && Data.height >= 125)
@@ -67,6 +84,8 @@ namespace GuoGuo
                 }
             }
             next.Icon = Icon;
+            next.Resumed += () => { if (player == next && cues.Combat) RestoreOpacity(); };
+            next.SetBiliOptions(P.biliDanmaku, P.highest);
             next.Subtitle += text => { if (player == next) Cue(text, true); };
             next.Danmaku += text => { if (player == next && P.danmaku && !GameWindow.ForegroundBounds().IsEmpty) chat.Enqueue(text); };
             next.Notice += text => { if (player == next) Notice(text); };
@@ -99,14 +118,14 @@ namespace GuoGuo
             navigator.Dispose();
             navigator = new Navigator();
             if (!closing) LoadAvatar();
-            lastCue = lastTrack = DateTime.MinValue;
+            lastTrack = DateTime.MinValue;
             subtitle = "";
         }
 
         void CaptureProgress()
         {
             if (player == null || current == null) return;
-            if (player.WindowState == FormWindowState.Normal)
+            if (!P.dock && player.WindowState == FormWindowState.Normal)
             {
                 Data.left = player.Left; Data.top = player.Top;
                 Data.width = player.Width; Data.height = player.Height;
@@ -121,7 +140,10 @@ namespace GuoGuo
         void ApplyPlayer()
         {
             faded = P.fade && cues.Combat;
-            if (player != null) player.Configure(P.opacity / 100d, P.pinned, P.immersive, P.hole, P.dodge, faded);
+            if (player == null) return;
+            player.SetBiliOptions(P.biliDanmaku,P.highest);
+            player.Configure(P.opacity / 100d, P.pinned, P.immersive, P.hole, P.dodge && !P.dock, faded);
+            player.AnchorTo(P.dock, game);
         }
 
         void FocusPlayer()
@@ -147,7 +169,7 @@ namespace GuoGuo
                 return;
             }
             bool inGame = !GameWindow.ForegroundBounds().IsEmpty;
-            if (!inGame && (ContainsFocus || (player != null && player.IsEditing)
+            if (!inGame && (ContainsFocus || (login != null && !login.IsDisposed && login.ContainsFocus) || (player != null && player.IsEditing)
                 || (!P.global && (player == null || !player.ContainsFocus)))) return;
             if (action == "dialog")
             {
@@ -170,11 +192,25 @@ namespace GuoGuo
                 P.immersive = !P.immersive; Change(P);
                 Notice(P.immersive ? "已开启沉浸穿透" : "已退出沉浸穿透");
             }
-            else
+            else Transport(action);
+        }
+
+        void RestoreOpacity()
+        {
+            cues.Resume(DateTime.UtcNow);
+            ApplyPlayer();
+        }
+
+        void Transport(string action)
+        {
+            if (player == null) return;
+            if (action == "back" || action == "forward") { ResetSession(); ApplyPlayer(); }
+            if (action == "toggle" && cues.Combat)
             {
-                if (action == "back" || action == "forward") { ResetSession(); ApplyPlayer(); }
-                player.Command(action);
+                RestoreOpacity();
+                action = "play";
             }
+            player.Command(action);
         }
 
         void Cue(string text, bool track)
@@ -182,13 +218,12 @@ namespace GuoGuo
             if (closing || String.IsNullOrWhiteSpace(text)) return;
             var now = DateTime.UtcNow;
             if (track) lastTrack = now;
-            if (text == subtitle && (now - lastCue).TotalSeconds < 8) { lastCue = now; return; }
-            subtitle = text; lastCue = now;
-            navigator.SetCue(text);
-            if (cues.Accept(text, now) && P.autoPause)
+            subtitle = text;
+            if (P.autoPause && cues.Accept(text, now))
             {
                 if (player != null) player.Command("pause");
-                Notice(player == null ? "已匹配暂停规则" : "已暂停 · 打完怪后继续播放");
+                Notice(player == null ? "已匹配清怪暂停" : "已暂停 · 按播放键继续");
+                if (player == null) cues.Reset();
             }
             if (faded != (P.fade && cues.Combat)) ApplyPlayer();
         }

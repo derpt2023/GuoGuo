@@ -11,6 +11,7 @@ namespace GuoGuo
     internal sealed class MapRegion
     {
         public double x = 8.75, y = 11.57, size = 19.8;
+        [ScriptIgnore] public bool DefaultLayout { get { return x==8.75 && y==11.57 && size==19.8; } }
         public void Validate()
         {
             x = Math.Max(0, Math.Min(100, x));
@@ -23,6 +24,8 @@ namespace GuoGuo
     {
         public bool direction = true, radar = false, immersive, hole = true, dodge = false;
         public bool autoPause = true, fade = true, ocr = true, pinned = true;
+        public bool dock = true, biliDanmaku = true, highest = true;
+        public int cacheSeconds = 30;
         public bool danmaku = false, dialog, selectOptions, minimize = false, global = false;
         public int opacity = 95, chatOpacity = 90, chatSize = 24, chatSpeed = 125;
         public string chatArea = "top";
@@ -34,6 +37,7 @@ namespace GuoGuo
             string problem = Hotkeys.Validate(keys);
             if (problem != null) throw new InvalidDataException(problem);
             gameMap.Validate(); videoMap.Validate();
+            cacheSeconds = Math.Max(0, Math.Min(120, cacheSeconds));
             opacity = Math.Max(15, Math.Min(100, opacity));
             chatOpacity = Math.Max(10, Math.Min(100, chatOpacity));
             chatSize = Math.Max(14, Math.Min(54, chatSize));
@@ -52,7 +56,7 @@ namespace GuoGuo
     internal sealed class Library
     {
         public Preferences prefs = new Preferences();
-        public string avatar, gamePath;
+        public string avatar, gamePath, mapPath;
         public List<Entry> items = new List<Entry>();
         public int left, top, width, height;
         public Entry Find(string source) { return items.Find(x => x.source == source); }

@@ -67,6 +67,8 @@ namespace GuoGuo
         static void Unit()
         {
             var store = new Store(work);
+            var legacy = Store.Json.Deserialize<Preferences>("{\"radar\":true}");
+            Expect(legacy.biliDanmaku && legacy.highest && legacy.dock && legacy.cacheSeconds==30,"legacy settings defaults");
             store.Data.Visit("demo").favorite = true;
             store.Save();
             for(int i=0;i<162;i++) store.Data.Visit("x"+i);
@@ -82,13 +84,7 @@ namespace GuoGuo
             recovered.Choose(newRoot,false);
             Expect(new Store(work).Root == newRoot && new Store(work).Data.Find("demo").favorite, "move");
             Expect(File.Exists(Path.Combine(newRoot,"library.json")), "library");
-            var cues = new Cues(); var now = DateTime.UtcNow;
-            Expect(!cues.Accept("开宝箱",now), "no battle");
-            Expect(!cues.Accept("先 清 怪",now) && cues.Combat,"battle");
-            Expect(cues.Accept("再拿奖励",now.AddSeconds(50)) && !cues.Combat, "reward");
-            Expect(!cues.Accept("开宝箱后再打怪",now),"reverse");
-            Expect(!cues.Accept("开宝箱",now.AddMinutes(4)), "timeout");
-            Expect(cues.Accept("清完这波怪，前面开宝箱",now),"same line");
+            CueTests.Run();
             Rectangle band = new Rectangle(0,0,640,90), msg = new Rectangle(48,0,100,30);
             Expect(Danmaku.FindLane(band, msg, new[]{msg}) == 30, "dodge");
             Expect(Danmaku.FindLane(band, msg, new[]{band}) == -1, "hidden");
@@ -128,7 +124,7 @@ namespace GuoGuo
             Size original = app.Size;
             foreach (string page in new[]{"home","tools","library","settings","keys","help"})
             {
-                app.Size = page=="tools" ? new Size(original.Width, (int)(original.Height*1.19)) : original;
+                app.Size = page=="tools" ? new Size(original.Width, (int)(original.Height*1.4)) : original;
                 await core.ExecuteScriptAsync("go('"+page+"')");
                 await Task.Delay(200);
                 string dimensions = await core.ExecuteScriptAsync(
