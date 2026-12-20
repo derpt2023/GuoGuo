@@ -1,0 +1,236 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace GuoGuo
+{
+    internal sealed partial class PlayerForm : Form
+    {
+        readonly string profile;
+        readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black };
+        readonly JavaScriptSerializer json = new JavaScriptSerializer { RecursionLimit = 5, MaxJsonLength = 8192 };
+        SubtitleTrack track;
+        string previous = "";
+        Uri target;
+        double resume;
+        double[] viewport;
+        bool editing, ready, problem;
+        bool ClosedOrClosing { get { return IsDisposed || Disposing; } }
+
+        public event Action<string> Subtitle, Danmaku, Notice;
+        public double Seconds { get; private set; }
+        public string Source { get; private set; }
+        public string VideoTitle { get; private set; }
+        public bool IsEditing { get { return ContainsFocus && editing; } }
+
+        public PlayerForm(string browserDataPath)
+        {
+            profile = browserDataPath;
+            BuildWindow();
+        }
+
+        public void Open(string source, double seconds)
+        {
+            if (target != null) throw new InvalidOperationException("当前浮窗已经打开视频");
+            target = new Uri(source, UriKind.Absolute);
+            if (target.IsFile)
+            {
+                if (target.IsUnc || !File.Exists(source) ||
+                    !new[] { ".mp4", ".webm", ".mov", ".m4v", ".mkv", ".ogv" }.Contains(Path.GetExtension(source).ToLowerInvariant()))
+                    throw new InvalidDataException("请选择受支持的本地视频");
+                VideoTitle = Path.GetFileName(source);
+            }
+            else if (!Approved(target.AbsoluteUri)) throw new ArgumentException("请打开 B 站链接");
+            Source = source;
+            resume = seconds > 0 && !Double.IsInfinity(seconds) ? seconds : 0;
+            Start();
+        }
+
+        bool Approved(string address)
+        {
+            Uri uri;
+            if (!Uri.TryCreate(address, UriKind.Absolute, out uri)) return false;
+            if (target.IsFile) return uri.IsFile && uri == target;
+            return uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && uri.UserInfo == "" &&
+                (uri.Host == "b23.tv" || uri.Host == "bilibili.com" ||
+                uri.Host.EndsWith(".bilibili.com", StringComparison.OrdinalIgnoreCase));
+        }
+
+        async void Start()
+        {
+            try
+            {
+                var env = await CoreWebView2Environment.CreateAsync(null, profile);
+                if (ClosedOrClosing) return;
+                await view.EnsureCoreWebView2Async(env);
+                if (ClosedOrClosing) return;
+                var core = view.CoreWebView2;
+                core.Settings.AreHostObjectsAllowed = false;
+                core.Settings.AreDevToolsEnabled = false;
+                core.Settings.AreDefaultContextMenusEnabled = false;
+                core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                core.Settings.IsStatusBarEnabled = false;
+                core.Settings.IsPasswordAutosaveEnabled = false;
+                core.Settings.IsGeneralAutofillEnabled = false;
+                core.PermissionRequested += (s,e) => e.State = e.PermissionKind == CoreWebView2PermissionKind.Autoplay
+                    ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+                core.LaunchingExternalUriScheme += (s,e) => e.Cancel = true;
+                core.DownloadStarting += (s,e) => {
+                    e.Cancel = true;
+                    if (target.IsFile) Alert("系统暂不支持此视频格式，请换用 H.264 MP4");
+                };
+                core.NewWindowRequested += (s,e) => { e.Handled = true; };
+                core.NavigationStarting += (s,e) =>
+                {
+                    if (!Approved(e.Uri)) { e.Cancel = true; return; }
+                    ready = problem = editing = false;
+                    viewport = null;
+                    previous = "";
+                };
+                core.NavigationCompleted += (s,e) =>
+                {
+                    // Direct media navigations can be handed to the internal player as ConnectionAborted.
+                    if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled &&
+                        !(target.IsFile && e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted))
+                        Alert("网页加载失败 · " + e.WebErrorStatus);
+                };
+                core.WebMessageReceived += Receive;
+                string script;
+                using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("GuoGuo.Player.bridge.js"))
+                using (var reader = new StreamReader(input)) script = reader.ReadToEnd();
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
+                if (!ClosedOrClosing) core.Navigate(target.AbsoluteUri);
+            }
+            catch (Exception ex)
+            {
+                if (!ClosedOrClosing) Alert("无法启动播放器 · " + ex.Message);
+            }
+        }
+
+        // Incoming data can update playback observations only. No shell, files or input commands.
+        sealed class Report
+        {
+            public string kind { get; set; }
+            public string title { get; set; }
+            public string caption { get; set; }
+            public string text { get; set; }
+            public double seconds { get; set; }
+            public double speed { get; set; }
+            public double[] viewport { get; set; }
+            public bool playing { get; set; }
+            public bool editing { get; set; }
+            public bool muted { get; set; }
+            public int error { get; set; }
+        }
+
+        void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            if (ClosedOrClosing || !Approved(e.Source)) return;
+            Report data;
+            try { data = json.Deserialize<Report>(e.WebMessageAsJson); }
+            catch (Exception) { return; }
+            if (data == null) return;
+            switch (data.kind)
+            {
+                case "ready":
+                    ready = true;
+                    Post(new { mode = Mode, resume });
+                    break;
+                case "editing":
+                    editing = data.editing;
+                    break;
+                case "blocked":
+                    Alert("请点击浮窗里的播放键开始播放");
+                    break;
+                case "chat":
+                    if (Danmaku != null && !String.IsNullOrWhiteSpace(data.text) && data.text.Length <= 250)
+                        Danmaku(data.text);
+                    break;
+                case "progress":
+                    if (data.error != 0 && !problem)
+                    {
+                        problem = true;
+                        Alert("媒体错误 " + data.error + " · 请确认网络或视频编码");
+                    }
+                    editing = data.editing;
+                    viewport = data.viewport;
+                    if (data.seconds >= 0 && data.seconds < 1e9) Seconds = data.seconds;
+                    if (!target.IsFile && !String.IsNullOrWhiteSpace(data.title)) VideoTitle = data.title;
+                    if (viewport != null) resume = 0;
+                    string line = track != null ? track.At(Seconds) : data.caption ?? "";
+                    if (line != previous)
+                    {
+                        previous = line;
+                        if (line.Length > 0 && line.Length <= 300 && Subtitle != null) Subtitle(line);
+                    }
+                    UpdateToolbar(data, track != null ? line : "");
+                    break;
+            }
+        }
+
+        void Alert(string text)
+        {
+            if (ClosedOrClosing) return;
+            ShowStatus(text);
+            if (Notice != null) Notice(text);
+        }
+
+        void Post(object message)
+        {
+            if (!ready || ClosedOrClosing) return;
+            try { view.CoreWebView2.PostWebMessageAsJson(json.Serialize(message)); }
+            catch (InvalidOperationException) { ready = false; }
+        }
+
+        public void Command(string action)
+        {
+            switch (action)
+            {
+                case "toggle": case "pause": case "back": case "forward": case "speed": case "mute":
+                    Post(new { action });
+                    break;
+            }
+        }
+
+        public void ImportSubtitles(string file)
+        {
+            track = SubtitleTrack.Load(file);
+            previous = "";
+            Alert("已加载字幕 · " + Path.GetFileName(file));
+        }
+
+        public async Task<Bitmap> CaptureAsync()
+        {
+            var bounds = viewport;
+            if (!ready || ClosedOrClosing || bounds == null || bounds.Length != 4 ||
+                bounds.Any(x => Double.IsNaN(x) || x < -0.01 || x > 1.01) ||
+                bounds[0] + bounds[2] > 1.01 || bounds[1] + bounds[3] > 1.01) return null;
+            try
+            {
+                using (var stream = new MemoryStream())
+                {
+                    await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, stream);
+                    if (ClosedOrClosing || stream.Length == 0) return null;
+                    stream.Position = 0;
+                    using (var image = new Bitmap(stream))
+                    {
+                        var crop = new Rectangle((int)Math.Round(bounds[0] * image.Width), (int)Math.Round(bounds[1] * image.Height),
+                            (int)Math.Round(bounds[2] * image.Width), (int)Math.Round(bounds[3] * image.Height));
+                        crop.Intersect(new Rectangle(Point.Empty, image.Size));
+                        if (crop.Width < 32 || crop.Height < 32) return null;
+                        return image.Clone(crop, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                    }
+                }
+            }
+            catch (InvalidOperationException) { return null; }
+            catch (System.Runtime.InteropServices.COMException) { return null; }
+        }
+    }
+}
