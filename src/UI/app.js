@@ -15,11 +15,11 @@ const pages = {
   help: '使用指南',
 };
 const features = {
-  direction: ['方向提醒', '小地图转向提示'],
-  radar: ['主播雷达', '追踪视频中的位置'],
+  direction: ['方向提醒', '跟随视频箭头朝向'],
+  radar: ['主播雷达', '查看方位与距离'],
   immersive: ['沉浸模式', '隐藏边框与鼠标穿透'],
-  autoPause: ['字幕暂停', '清怪后自动暂停'],
-  danmaku: ['弹幕投射', '弹幕自动避让'],
+  autoPause: ['清怪暂停', '识别清怪或暂停提示'],
+  danmaku: ['弹幕投射', '直播弹幕自动避让'],
   dialog: ['自动对话', '允许快捷键启用'],
 };
 const keyNames = {
@@ -67,20 +67,30 @@ function toast(msg) {
 }
 const btn = (a, label, logo = '', cls = 'secondary', value = '') =>
   `<button class="${cls}" data-act="${a}" data-value="${esc(value)}">${logo ? icon(logo, 16) : ''}${label}</button>`;
+const login = () =>
+  btn(
+    'login',
+    '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.1">' +
+      '<rect x="2" y="6.5" width="20" height="15" rx="4"/><path d="M6 2.5l4 4m8-4-4 4m-6 6v3m8-3v3"/></svg>登录 B 站',
+    '',
+    'bili-login'
+  );
 const mini = (a, title, logo, value = '', cls = '') =>
   `<button class="mini ${cls}" title="${esc(title)}" aria-label="${esc(title)}" data-act="${a}" data-value="${esc(value)}">${icon(logo, 19)}</button>`;
 const header = (title, more = '') => `<div class="section-head"><h2>${title}</h2>${more}</div>`;
 const block = (title, body, more = '') => `<div>${header(title, more)}<div class="card">${body}</div></div>`;
 const row = (title, desc, controls = '') =>
   `<div class="row"><div class="grow"><h3>${title}</h3>${desc ? '<p>' + desc + '</p>' : ''}</div>${controls}</div>`;
-const sw = (name, label) =>
-  `<button class="mini" role="switch" aria-label="${label}" aria-checked="${!!prefs[name]}" data-toggle="${name}"><span class="switch"></span></button>`;
-const option = (name, title, desc = '') => row(title, desc, sw(name, title));
-const slider = (name, title, min, max, suffix, desc = '') =>
+const sw = (name, label, disabled) =>
+  `<button class="mini" role="switch" aria-label="${label}" aria-checked="${!disabled && !!prefs[name]}" data-toggle="${name}" ${disabled ? 'disabled' : ''}><span class="switch"></span></button>`;
+const option = (name, title, desc = '', disabled = false) => row(title, desc, sw(name, title, disabled));
+const rangeLabel = (name, value, suffix) =>
+  name === 'cacheSeconds' && Number(value) === 0 ? '关闭' : value + suffix;
+const slider = (name, title, min, max, suffix, desc = '', step = 1) =>
   row(
     title,
     desc,
-    `<input type="range" aria-label="${title}" min="${min}" max="${max}" data-field="${name}" value="${prefs[name]}"><output data-unit="${suffix}">${prefs[name]}${suffix}</output>`
+    `<input type="range" aria-label="${title}" min="${min}" max="${max}" step="${step}" data-field="${name}" value="${prefs[name]}"><output data-unit="${suffix}">${rangeLabel(name, prefs[name], suffix)}</output>`
   );
 const tabs = (list, current) =>
   '<div class="tabs">' +
@@ -99,7 +109,7 @@ function record(item, index, home = false) {
   const time = playing ? '<span id="clock">' + clock(item.seconds) + '</span>' : clock(item.seconds);
   return `<div class="row"><div class="badge">${icon(playing ? 'video' : 'history', 23)}</div>
  <div class="grow"><button class="ell" title="${esc(item.source)}" data-act="open" data-value="${index}"><b${playing ? ' id="playing-title"' : ''}>${esc(item.title || item.source)}</b></button>
- <p>${playing ? '正在播放 · ' : esc(item.date) + ' · '}${time}</p></div>
+ <p>${playing ? '当前视频 · ' : esc(item.date) + ' · '}${time}</p></div>
  ${mini('favorite', item.favorite ? '取消收藏' : '收藏攻略', 'star', index, item.favorite ? 'star on' : 'star')}
  ${playing ? mini('command', '快退', 'back', 'back') + mini('command', '播放 / 暂停', 'autoPause', 'toggle') + mini('command', '快进', 'forward', 'forward') + btn('focus', '显示浮窗', 'eye') : btn('open', '继续播放', 'play', 'secondary', index)}
  ${home ? '' : mini('remove', '移除记录', 'close', index)}</div>`;
@@ -164,16 +174,18 @@ function library() {
         '</div>')
   );
 }
-function mapRegion(which, title) {
+function mapRegion(which, title, presets) {
   return row(
     title,
-    '中心横坐标、纵坐标和直径，单位为 %',
+    '<span class="map-presets">' + presets + '</span>',
     Object.keys({ x: 1, y: 1, size: 1 })
       .map(
         (k, i) =>
           '<label class="controls">' +
           ['X', 'Y', '直径'][i] +
-          '<input class="field short" type="number" step=".1" min="0" max="100" value="' +
+          '<input class="field short" type="number" step=".01" ' +
+          (k === 'size' ? 'min="4" max="65"' : 'min="0" max="100"') +
+          ' value="' +
           prefs[which][k] +
           '" data-field="' +
           which +
@@ -186,7 +198,7 @@ function mapRegion(which, title) {
 }
 function tools() {
   const top = tabs(
-    { visual: '方向与雷达', window: '悬浮窗', captions: '字幕与战斗', chat: '弹幕投射', talk: '自动对话' },
+    { visual: '方向与雷达', window: '悬浮窗', captions: '清怪暂停', chat: '弹幕投射', talk: '自动对话' },
     group
   );
   if (group === 'visual')
@@ -194,21 +206,34 @@ function tools() {
       top +
       block(
         '小地图导航',
-        option('direction', '方向提醒', '读取小地图的箭头、视野和字幕，在圆周上提示转向。') +
-          option('radar', '主播雷达', '对比游戏和视频小地图，用屏幕边缘标记提示相对位置。') +
+        option('direction', '方向提醒', '读取视频左上角的箭头，用 30° 弧光在游戏小地图上标出朝向。') +
+          option('radar', '主播雷达', '在提瓦特全图中定位双方，用徽章提示主播方位和估算距离。') +
           '<div class="meta" id="vision"></div>',
         btn('preview', '投影预览', 'eye')
       ) +
       block(
-        '区域校准',
-        mapRegion('gameMap', '游戏小地图') +
-          mapRegion('videoMap', '攻略小地图') +
-          '<div class="meta">以画面左上角为原点，X 按宽度计算，Y 和直径按高度计算。建议两侧都锁定北向。</div>',
-        '<div class="actions">' +
-          btn('controllerMaps', '手柄布局', '', 'ghost') +
-          btn('resetMaps', '恢复默认', '', 'ghost') +
-          btn('calibrate', '校准视频小地图', 'radar') +
-          '</div>'
+        '定位地图',
+        row(
+          '提瓦特全图',
+          data.mapPath
+            ? '<span class="sub">' + esc(data.mapPath) + '</span>'
+            : '可选择 BetterGI 地图目录内的 Teyvat_0_256.png。未加载全图时，需要两张小地图有重叠区域。',
+          btn('autoMap', '自动检测', '', 'ghost') + btn('pickMap', '选择全图', 'file')
+        )
+      ) +
+      block(
+        '小地图校准',
+        mapRegion(
+          'gameMap',
+          '游戏小地图',
+          btn('resetMaps', '键鼠布局', '', 'text') + btn('controllerMaps', '手柄布局', '', 'text')
+        ) +
+          mapRegion(
+            'videoMap',
+            '视频小地图',
+            btn('calibrate', '画面校准', 'radar', 'text') + btn('resetVideo', '重置视频区域', '', 'text')
+          ) +
+          '<div class="meta">建议游戏分辨率为 1920 × 1080，两侧小地图固定北向。以左上角为原点，圆心 X 按宽度百分比填写，Y 和直径按高度百分比填写。</div>'
       ) +
       '<div id="calibration"></div>' +
       block(
@@ -226,7 +251,8 @@ function tools() {
       top +
       block(
         '悬浮播放',
-        option('pinned', '窗口置顶') +
+        option('dock', '固定在左下角', '关闭后可拖动浮窗。建议游戏使用 1920 × 1080 分辨率。') +
+          option('pinned', '窗口置顶') +
           slider('opacity', '窗口不透明度', 15, 100, '%') +
           option(
             'immersive',
@@ -234,24 +260,33 @@ function tools() {
             '只显示视频，点击穿透到下方窗口。按 ' + keyLabel('immersive') + ' 退出。'
           ) +
           option('hole', '光标挖孔', '沉浸模式下，在光标周围留出圆形区域。') +
-          option('dodge', '跳到对角', '沉浸模式下，光标进入时将浮窗移到屏幕对角。') +
-          option('fade', '战斗半透明', '出现清怪提示后暂时降低窗口不透明度。')
+          option(
+            'dodge',
+            '跳到对角',
+            prefs.dock ? '关闭「固定在左下角」后可用。' : '沉浸模式下，光标进入时将浮窗移到屏幕对角。',
+            prefs.dock
+          )
       )
     );
   if (group === 'captions')
     return (
       top +
       block(
-        '字幕识别',
-        option('autoPause', '字幕自动暂停', '先识别到清怪或打怪，三分钟内再出现开宝箱或拿奖励时暂停。') +
+        '清怪暂停',
+        option(
+          'autoPause',
+          '自动暂停攻略',
+          '字幕提示「暂停」「清怪」等操作时立即暂停，按 <kbd>' + keyLabel('toggle') + '</kbd> 继续播放。'
+        ) +
+          option('fade', '暂停时半透明', '清怪期间降低浮窗不透明度，恢复播放时还原。', !prefs.autoPause) +
           option('ocr', '读取画面内嵌字幕', '使用 Windows 中文 OCR 识别画面下方。可关闭以节省资源。') +
           row('本地字幕', '播放视频后可加载与时间轴对应的字幕文件。', btn('subtitles', '导入字幕', 'file')) +
           '<div class="meta" id="caption"></div>'
       ) +
       block(
         '测试字幕规则',
-        row('输入一句攻略字幕', '测试会实际触发暂停和半透明。') +
-          '<div class="row"><input class="field chatbox" id="cue" maxlength="120" placeholder="试试「左转清怪，开宝箱」">' +
+        row('输入一句攻略字幕', '测试会按当前设置控制正在播放的视频。') +
+          '<div class="row"><input class="field chatbox" id="cue" maxlength="120" placeholder="试试「这里先暂停一下，把怪清掉」">' +
           btn('cue', '测试', '', 'primary') +
           '</div>'
       )
@@ -330,11 +365,17 @@ function keys() {
       '生效范围',
       option('global', '在其他应用中启用', '默认仅在游戏或浮窗处于前台时响应。紧急停止始终可用。')
     ) +
-    '<div class="note">多组按键用逗号分隔。可用 Ctrl、Shift、Alt 组合键，鼠标侧键 X1 / X2，或 Pad:LB+A 等 XInput 手柄组合。留空可禁用单项，请保留紧急停止。原按键仍会传给游戏。</div>'
+    '<div class="note">多组按键用逗号分隔。支持 Ctrl、Shift、Alt 组合键、鼠标侧键 X1 / X2 及 Pad:LB+A 等 XInput 手柄组合。留空可禁用单项，请保留紧急停止。游戏在前台时，播放键可能被 Windows 热键占用，建议避开游戏常用键。</div>'
   );
 }
 function settings() {
   return (
+    block(
+      'B 站播放',
+      row('B 站账号', '在官方网页完成登录，攻略浮窗会沿用该登录状态。', login()) +
+        option('biliDanmaku', '开启视频弹幕', '使用 B 站播放器自带的弹幕，与直播间弹幕投射分开控制。') +
+        option('highest', '优先最高画质', '根据视频和账号权限，选择可用的最高清晰度。')
+    ) +
     block(
       '启动行为',
       option('minimize', '开始跑图后最小化启动器', '悬浮窗会独立保留。') +
@@ -352,12 +393,21 @@ function settings() {
         btn('folder', '打开目录', 'file') +
         btn('move', '更改位置', '', 'primary') +
         '</div>' +
+        slider(
+          'cacheSeconds',
+          '小地图截图保留时长',
+          0,
+          120,
+          ' 秒',
+          '定位时每秒保存游戏和视频的小地图裁剪图至 RadarFrames，过期自动清理。设为 0 可关闭保存。',
+          5
+        ) +
         '<div class="meta">配置、攻略库和浏览器数据保存在此处。切换后重启生效，旧目录会保留。新目录使用独立的浏览器缓存和登录状态。</div>'
     ) +
     block(
       '关于锅锅',
       row(
-        '锅锅 GuoGuo · 0.1.0',
+        '锅锅 GuoGuo · 0.2.0',
         'Windows 桌面跑图助手，视频通过系统 WebView2 播放。',
         btn('page', '使用指南', 'help', 'secondary', 'help')
       )
@@ -369,7 +419,7 @@ function help() {
     '<div id="guide" class="card">' +
     row(
       '1　打开攻略',
-      '在跑图首页粘贴 B 站视频或直播链接，也可打开本地视频。置顶浮窗可以拖动、缩放。收藏和续播都在攻略库。'
+      '首页可先登录 B 站，再粘贴视频或直播链接。也可打开本地视频。浮窗默认固定在左下角，想移动时请到「跑图辅助 → 悬浮窗」关闭固定。'
     ) +
     row(
       '2　回到游戏',
@@ -383,11 +433,13 @@ function help() {
     ) +
     row(
       '3　校准小地图',
-      '打开跑图辅助，调整游戏和攻略中的小地图位置。雷达依赖双方地图有重叠且比例接近，缺少可靠匹配时会隐藏。请勿遮挡小地图。开启投影预览即可在桌面检查样式。'
+      '进入「跑图辅助 → 方向与雷达」，选择提瓦特全图，按游戏布局校准两侧小地图并固定北向。弧光跟随视频箭头。缺少全图时，雷达只能比对双方重叠的地形。'
     ) +
     row(
       '4　字幕与弹幕',
-      '可在悬浮窗打开字幕，或导入本地字幕。画质过低、字幕被遮挡或直播页面改版时，识别可能失效。弹幕来自正在播放的直播间。'
+      '清怪暂停会读取网页字幕、导入的字幕或画面文字。暂停后按 <kbd>' +
+        keyLabel('toggle') +
+        '</kbd> 继续播放并恢复原不透明度。视频弹幕和画质可在偏好设置中调整，直播弹幕投射在跑图辅助中设置。'
     ) +
     row(
       '5　停止辅助',
@@ -405,6 +457,7 @@ function draw() {
   const scroll = $('#page').scrollTop;
   document.querySelectorAll('.nav').forEach((b) => b.classList.toggle('active', b.dataset.page === page));
   $('h1').textContent = pages[page];
+  $('#account').innerHTML = page === 'home' ? login() : '';
   $('#page').innerHTML =
     '<div class="wrap">' + { home, library, tools, keys, settings, help }[page]() + '</div>';
   $('#page').scrollTop = scroll;
@@ -441,7 +494,10 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.id === 'url') draft = el.value;
-  if (el.type === 'range') el.nextElementSibling.textContent = el.value + el.nextElementSibling.dataset.unit;
+  if (el.type === 'range') {
+    const output = el.nextElementSibling;
+    output.textContent = rangeLabel(el.dataset.field, el.value, output.dataset.unit);
+  }
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
@@ -464,6 +520,11 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (!act) return;
+  if (act === 'resetVideo') {
+    prefs.videoMap = { x: 8.75, y: 11.57, size: 19.8 };
+    save();
+    return;
+  }
   if (act === 'page') return go(value);
   if (act === 'tab') {
     if (page === 'library') tab = value;

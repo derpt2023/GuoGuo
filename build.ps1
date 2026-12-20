@@ -60,7 +60,7 @@ if ($Test -or $Preview -or $TestVideo) {
     Remove-Item -LiteralPath "$out\Checks.exe"
 }
 if ($Pack) {
-    $zip = "$PSScriptRoot\dist\GuoGuo_0.1.0_windows-$Arch.zip"
+    $zip = "$PSScriptRoot\dist\GuoGuo_0.2.0_windows-$Arch.zip"
     $files = 'GuoGuo.exe','UI','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','LICENSE-WebView2.txt','NOTICE-WebView2.txt','QuickStart.txt' | ForEach-Object { "$out\$_" }
     Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
     Get-FileHash $zip
