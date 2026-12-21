@@ -95,8 +95,8 @@ namespace GuoGuo
         {
             public int X, Y;
             public double Score, Scale = 1;
-            public double WorldX { get { return Scale == 1 ? X : preciseX; } }
-            public double WorldY { get { return Scale == 1 ? Y : preciseY; } }
+            public double WorldX { get { return preciseX; } }
+            public double WorldY { get { return preciseY; } }
             internal double preciseX, preciseY, diameter;
             internal int cityX, cityY;
             public override string ToString() { return X+","+Y+" "+Score.ToString("0.000"); }
@@ -167,39 +167,73 @@ namespace GuoGuo
             return best;
         }
 
-        internal Fix Search(MapFrame map, double diameter, Fix previous, bool edited = false)
+        internal Fix Search(MapFrame map,double diameter,Fix previous,bool edited=false)
         {
-            if (map==null || diameter < 45 || diameter > 124) return null;
-            if (previous!=null && previous.Scale>1 && cityAtlas.Value!=null)
+            if(map==null || !(diameter>=45 && diameter<=124)) return null;
+            bool cityFirst=previous!=null ? previous.Scale>1 : edited && cityAtlas.IsValueCreated;
+            if(previous!=null && previous.diameter>=45 && previous.diameter<=124)
             {
-                Fix tracked=cityAtlas.Value.TrackCity(map,previous);
-                if (tracked!=null) return tracked;
-                previous=null;
+                // Only seed the local search with the last fix. Re-estimate
+                // absolute position and zoom from this frame, never integrate
+                // deltas. A lost lock restarts at the nominal HUD diameter.
+                var layer=cityFirst ? cityAtlas.Value : this;
+                if(layer!=null)
+                {
+                    Fix track=layer.Track(map,previous);
+                    if(track!=null && track.diameter>=diameter*(edited ? .68 : .91) &&
+                        track.diameter<=diameter*(edited ? 1.24 : 1.09)) return track;
+                }
             }
-            // Magnified guides often show only the inner 90% of the map.
-            // Reuse the last successful scale until the location is lost.
-            double pitch = previous != null && previous.diameter > 0 ? previous.diameter : diameter;
-            var fix = MatchLayer(map, pitch, previous);
-            if (fix == null && edited)
+            if(cityFirst && cityAtlas.Value!=null)
             {
-                pitch = pitch == diameter ? diameter * .915 : diameter;
-                fix = MatchLayer(map, pitch, null);
+                Fix city=cityAtlas.Value.MatchLayer(map,diameter,edited);
+                if(city!=null) return city;
             }
-            if (fix != null) fix.diameter = pitch;
-            if (fix!=null || cityAtlas.Value==null) return fix;
-            return cityAtlas.Value.SearchCities(map,diameter);
+            Fix world=MatchLayer(map,diameter,edited);
+            if(world!=null || cityFirst || cityAtlas.Value==null) return world;
+            return cityAtlas.Value.MatchLayer(map,diameter,edited);
         }
 
-        Fix MatchLayer(MapFrame map, double diameter, Fix previous)
+        Fix Track(MapFrame map,Fix previous)
         {
-            var fine=Make(map,diameter,1,width);
-            if (fine.Points.Length < 32 || fine.Power < 3500) return null;
-            if(previous!=null)
-            {
-                var tracked=Refine(fine,previous.X,previous.Y,12);
-                if (tracked.Score > .44) return tracked;
-            }
+            var fine=Make(map,previous.diameter,1,width);
+            if(fine.Points.Length<32 || fine.Power<3500) return null;
+            Fix tracked=cities==null ? Refine(fine,previous.X,previous.Y,12)
+                : Refine(fine,previous.cityX,previous.cityY,16);
+            if(tracked.Score<=.44) return null;
+            Fix fix=Register(map,tracked,previous.diameter);
+            return cities==null ? fix : CityPosition(fix);
+        }
 
+        // A close-up, a clipped rim or a padded guide can all change the
+        // apparent map diameter. Share each coarse scan across nearby scales.
+        static readonly double[] GuideScales={1,.86,1.14,.74};
+        static readonly double[] PeakScales={1,.95,1.05};
+
+        Fix MatchLayer(MapFrame map,double diameter,bool edited)
+        {
+            for(int i=0;i<(edited ? GuideScales.Length : 1);i++)
+            {
+                double anchor=diameter*GuideScales[i];
+                if(anchor<45 || anchor>124) continue;
+                var peaks=FindPeaks(map,anchor);
+                if(peaks==null || peaks.Count==0) continue;
+                for(int j=0;j<(edited ? PeakScales.Length : 1);j++)
+                {
+                    double pitch=anchor*PeakScales[j];
+                    if(pitch<45 || pitch>124) continue;
+                    Fix best=BestPeak(map,peaks,pitch);
+                    if(best==null) continue;
+                    Fix fix=Register(map,best,pitch);
+                    if(cities!=null) fix=CityPosition(fix);
+                    if(fix!=null) return fix;
+                }
+            }
+            return null;
+        }
+
+        List<Fix> FindPeaks(MapFrame map,double diameter)
+        {
             var coarse=Make(map,diameter,Step,columns);
             if(coarse.Points.Length < 20 || coarse.Power < 2500) return null;
             var peaks = new List<Fix>();
@@ -220,6 +254,13 @@ namespace GuoGuo
                 }
                 lock(peaks) peaks.AddRange(top);
             });
+            return peaks;
+        }
+
+        Fix BestPeak(MapFrame map,List<Fix> peaks,double diameter)
+        {
+            var fine=Make(map,diameter,1,width);
+            if(fine.Points.Length<32 || fine.Power<3500) return null;
             Fix best=null;
             double rival=0;
             foreach(var peak in peaks)

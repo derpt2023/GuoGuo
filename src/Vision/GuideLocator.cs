@@ -64,11 +64,36 @@ namespace GuoGuo
                 if (found != null && found.Arrow >= 0)
                 {
                     map = found;
-                    return crop;
+                    return Center(frame, candidates[i], crop, ref map);
                 }
                 crop.Dispose();
             }
             return null;
+        }
+
+        internal static Bitmap Center(Bitmap frame, Rectangle box, Bitmap crop, ref MapFrame map)
+        {
+            if (map == null || map.Arrow < 0) return crop;
+            // Re-read the source once instead of resampling a JPEG. A guide may
+            // clip the rim: shrink symmetrically rather than moving the pivot.
+            double dx = map.OffsetX * box.Width / MapFrame.Size;
+            double dy = map.OffsetY * box.Height / MapFrame.Size;
+            if (Math.Abs(dx) < .75 && Math.Abs(dy) < .75) return crop;
+            int x = box.Left + (int)Math.Round(box.Width * .5 + dx);
+            int y = box.Top + (int)Math.Round(box.Height * .5 + dy);
+            int radius = Math.Min(box.Width / 2, Math.Min(Math.Min(x, frame.Width - x), Math.Min(y, frame.Height - y)));
+            if (radius < 16) return crop;
+            var centered = frame.Clone(new Rectangle(x - radius, y - radius, radius * 2, radius * 2),
+                PixelFormat.Format32bppArgb);
+            var found = MapFrame.Read(centered);
+            if (found != null && found.Arrow >= 0)
+            {
+                crop.Dispose();
+                map = found;
+                return centered;
+            }
+            centered.Dispose();
+            return crop;
         }
 
         static bool[] Cyan(Bitmap frame, Rectangle region, int w, int h, int stride)

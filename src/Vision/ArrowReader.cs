@@ -30,8 +30,9 @@ namespace GuoGuo
 
         // The cyan silhouette is almost equilateral. A small luminous spot
         // over the tail distinguishes the two rear corners from the tip.
-        internal static int Read(byte[] pixels, out bool cyan)
+        internal static int Read(byte[] pixels, out bool cyan, out double offsetX, out double offsetY)
         {
+            offsetX = offsetY = 0;
             var mask = new float[Side * Side];
             var light = new float[Side * Side];
             double mass = 0, mx = 0, my = 0, norm = 0;
@@ -84,7 +85,12 @@ namespace GuoGuo
             for (int k = 0; k < scores.Length; k++)
                 if (Math.Abs(angle - 5 * k) > 40 && Math.Abs(angle - 5 * k) < 320)
                     rival = Math.Max(rival, scores[k]);
-            return raw[angle/5] > .81 && best - rival > .0065 ? angle : -1;
+            if (raw[angle/5] <= .81 || best - rival <= .0065) return -1;
+            // The centre of the bounding box moves with the longest wing.
+            // Recover the pivot of the same template used to score the dart.
+            offsetX = mx + 1.25 * Math.Sin(angle * Math.PI / 180);
+            offsetY = my - 1.25 * Math.Cos(angle * Math.PI / 180);
+            return angle;
         }
 
         static double TailLight(float[] light, double mx, double my, double s, double c)

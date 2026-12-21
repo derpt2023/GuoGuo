@@ -13,6 +13,7 @@ namespace GuoGuo
         const int Radius = Size / 2;
         readonly byte[] pixels = new byte[Size * Size * 4];
         public readonly int Arrow, Camera;
+        internal readonly double OffsetX, OffsetY;
         public int View { get { return Camera >= 0 ? Camera : Arrow; } }
 
         public static MapFrame Read(Bitmap source)
@@ -37,7 +38,7 @@ namespace GuoGuo
                 finally { square.UnlockBits(bits); }
             }
             bool cyan;
-            Arrow = ArrowReader.Read(pixels, out cyan);
+            Arrow = ArrowReader.Read(pixels, out cyan, out OffsetX, out OffsetY);
             Camera = cyan ? ReadCamera(source.Width < 84 ? 6 : 3) : -1;
         }
 

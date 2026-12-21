@@ -14,6 +14,13 @@ namespace GuoGuo
         TeyvatAtlas atlas;
         DateTime lastClean, lastCapture, lastOcr, retryAtlas;
         bool reading, matching, cleaning;
+        sealed class RadarPair
+        {
+            public Navigator Owner;
+            public MapFrame Game, Guide;
+            public long Captured;
+        }
+        RadarPair pending;
 
         void SetupTracking()
         {
@@ -73,10 +80,12 @@ namespace GuoGuo
             reading = true;
             try
             {
+                var nav = navigator;
+                long captured = nav.Timestamp;
                 bool cornerOnly = maps && !ocr && prefs.videoMap.DefaultLayout;
                 using (var frame = await movie.CaptureSourceAsync(cornerOnly))
                 {
-                    if (closing || session != generation || prefs != P) return;
+                    if (closing || session != generation || prefs != P || nav != navigator) return;
                     if (frame == null)
                     {
                         frameProblem = "等待攻略视频画面";
@@ -84,10 +93,14 @@ namespace GuoGuo
                     }
                     if (maps && target == GameWindow.ForegroundBounds())
                     {
-                        var nav = navigator;
-                        var pair = await Task.Run(() => ReadMaps(nav, prefs, target, frame, now));
-                        if (closing || session != generation || prefs != P) return;
-                        if (pair != null && prefs.radar && !matching) MatchPair(nav, pair.Item1, pair.Item2);
+                        var pair = await Task.Run(() => ReadMaps(nav, prefs, target, frame, now, captured));
+                        if (closing || session != generation || prefs != P || nav != navigator) return;
+                        if (pair != null && prefs.radar)
+                        {
+                            // While a search is running keep only the newest pair.
+                            pending = pair;
+                            if (!matching) MatchPairs();
+                        }
                     }
                     if (ocr)
                     {
@@ -103,7 +116,7 @@ namespace GuoGuo
             finally { reading = false; }
         }
 
-        Tuple<MapFrame,MapFrame> ReadMaps(Navigator nav, Preferences prefs, Rectangle target, Bitmap frame, DateTime now)
+        RadarPair ReadMaps(Navigator nav, Preferences prefs, Rectangle target, Bitmap frame, DateTime now, long captured)
         {
             if (GameWindow.ForegroundBounds() != target) return null;
             using (var local = prefs.radar ? Frames.CopyMap(target,prefs.gameMap) : null)
@@ -114,19 +127,22 @@ namespace GuoGuo
                 using (var remote = Frames.GuideMap(frame,prefs.videoMap,out guide))
                 {
                     var gameMap = MapFrame.Read(local);
-                    nav.Observe(gameMap,guide);
+                    nav.Observe(gameMap,guide,captured);
                     if (prefs.radar && prefs.cacheSeconds > 0 && (now-lastCapture).TotalSeconds >= 1)
                     {
                         lastCapture = now;
                         try { cache.Save(local,remote,prefs.cacheSeconds); cacheProblem = ""; }
                         catch (Exception ex) { cacheProblem = "截图保存失败 · " + ex.Message; }
                     }
-                    return Tuple.Create(gameMap,guide);
+                    // A failed calibration must not reintroduce the old crop's
+                    // centre as the author's position when the dart is hidden.
+                    if (guide == null || guide.Arrow < 0) return null;
+                    return new RadarPair { Owner=nav, Game=gameMap, Guide=guide, Captured=captured };
                 }
             }
         }
 
-        async void MatchPair(Navigator nav, MapFrame local, MapFrame remote)
+        async void MatchPairs()
         {
             matching = true;
             string path = atlasPath;
@@ -148,8 +164,13 @@ namespace GuoGuo
                         mapProblem = "全图加载失败 · " + ex.Message;
                     }
                 }
-                if (closing || navigator != nav || !P.radar) return;
-                await Task.Run(() => nav.Match(local,remote,loaded));
+                while (!closing && path == atlasPath && P.radar && pending != null)
+                {
+                    var pair = pending;
+                    pending = null;
+                    if (pair.Owner != navigator || pair.Owner.Timestamp - pair.Captured >= Navigator.MaxFixAge) continue;
+                    await Task.Run(() => pair.Owner.Match(pair.Game, pair.Guide, loaded, pair.Captured));
+                }
             }
             catch (Exception ex) { mapProblem = "地图匹配失败 · " + ex.Message; }
             finally { matching = false; }

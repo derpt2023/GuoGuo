@@ -12,7 +12,7 @@ namespace GuoGuo
         }
 
         // Generate the same terrain at two positions with independent HUD layers.
-        static Bitmap Terrain(int seed, int x, int y, int arrow, int view)
+        static Bitmap Terrain(int seed, int x, int y, int arrow, int view, bool exactPivot = false)
         {
             var b = new Bitmap(192, 192);
             using (var g = Graphics.FromImage(b))
@@ -29,6 +29,9 @@ namespace GuoGuo
                 }
                 using (var light = new SolidBrush(Color.FromArgb(58, Color.White)))
                     g.FillPie(light, 0, 0, 192, 192, view - 135, 90);
+                // For co-location tests put the pivot exactly between the
+                // middle two pixels. A half-pixel shift is almost a metre.
+                if (exactPivot) g.PixelOffsetMode = PixelOffsetMode.Half;
                 g.TranslateTransform(96, 96);
                 g.RotateTransform(arrow);
                 using (var pen = new SolidBrush(Color.FromArgb(0, 212, 245)))
@@ -84,7 +87,55 @@ namespace GuoGuo
                 }
                 var manual = new MapRegion { x=50, y=50, size=20 };
                 using (var crop = Frames.GuideMap(frame, manual, out remote))
-                    Verify(crop.Width == 144 && remote.Arrow < 0, "respect manual calibration");
+                    Verify(crop.Width >= 300 && Math.Abs(remote.Arrow - 90) <= 15, "recover after switching author");
+                using (var g = Graphics.FromImage(frame))
+                    g.DrawImage(game, new Rectangle(568,288,144,144));
+                using (var crop = Frames.GuideMap(frame, manual, out remote))
+                    Verify(Math.Abs(remote.Arrow - 75) <= 10, "prefer valid manual calibration");
+                using (var g = Graphics.FromImage(frame)) g.Clear(Color.Gray);
+                using (var crop = Frames.GuideMap(frame, manual, out remote))
+                    Verify(crop.Width == 144 && remote.Arrow < 0, "no fabricated arrow on blank frame");
+            }
+        }
+
+        static void CheckClippedGuide()
+        {
+            var manual = new MapRegion { x=14.96, y=26.44, size=55.82 };
+            using (var frame = new Bitmap(1920,1080))
+            using (var game = Terrain(12, 16, -12, 30, 180, true))
+            foreach (int angle in new[] { 0, 45, 115, 180, 265, 270, 300 })
+            using (var guide = Terrain(12, 16, -12, angle, 65, true))
+            {
+                using (var g = Graphics.FromImage(frame))
+                {
+                    g.Clear(Color.Gray);
+                    g.DrawImage(guide, new Rectangle(-10,-24,584,584));
+                    g.FillEllipse(Brushes.White,261,308,42,42);
+                }
+                MapFrame found;
+                using (var crop = Frames.GuideMap(frame, manual, out found))
+                {
+                    int error = Math.Abs(found.Arrow - angle);
+                    Verify(found.Arrow >= 0 && Math.Min(error,360-error) <= 15,
+                        "clipped " + angle + " got " + found.Arrow);
+                    Verify(Math.Abs(found.OffsetX) < 1 && Math.Abs(found.OffsetY) < 1, "centre on pivot");
+                    var match = MapMatch.Find(MapFrame.Read(game),found);
+                    Verify(match != null && match.Metres <= 1, "co-located with clipped compass " + angle);
+                }
+            }
+        }
+
+        static void CheckLocalDistance()
+        {
+            using (var game = Terrain(12, 0, 0, 75, 180))
+            foreach (int x in new[] { 2, 5, 10, 13, 22, 31 })
+            using (var guide = Terrain(12, x, -5, 90, 65))
+            {
+                var result = MapMatch.Find(MapFrame.Read(game), MapFrame.Read(guide));
+                Verify(result != null, "local refinement " + x);
+                double dx = result.X - x/96.0, dy = result.Y + 5/96.0;
+                double error = Math.Sqrt(dx*dx + dy*dy)*MapMatch.AtlasDiameter*MapMatch.MetresPerPixel/2;
+                Verify(error <= 1, "local precision " + x + " error " + error);
             }
         }
 
@@ -92,6 +143,8 @@ namespace GuoGuo
         {
             CheckCompressedArrow();
             CheckEditedGuide();
+            CheckClippedGuide();
+            CheckLocalDistance();
             Verify(Navigator.ArcWidth==30,"arc");
             using (var game = Terrain(12, 0, 0, 75, 180))
             using (var guide = Terrain(12, 32, -20, 150, 90))
@@ -115,6 +168,10 @@ namespace GuoGuo
                 nav.Observe(MapFrame.Read(blank), MapFrame.Read(blank));
                 nav.Match(MapFrame.Read(blank), MapFrame.Read(blank), null);
                 Verify(!nav.Active, "blank capture");
+                long old = nav.Timestamp - Navigator.MaxFixAge - 1;
+                nav.Observe(a, a, old);
+                nav.Match(a, a, null, old);
+                Verify(!nav.Active && nav.Arrow < 0, "late atlas results must not refresh the HUD");
                 nav.Observe(MapFrame.Read(game), MapFrame.Read(small));
                 nav.Match(MapFrame.Read(game), MapFrame.Read(small), null);
                 using (var image = new Bitmap(32, 32)) nav.SetAvatar(image);

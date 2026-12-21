@@ -8,6 +8,8 @@ namespace GuoGuo
     {
         readonly object gate = new object();
         readonly Stopwatch clock = Stopwatch.StartNew();
+        internal const int MaxFixAge = 750;
+        internal long Timestamp { get { return clock.ElapsedMilliseconds; } }
         MapMatch position;
         long expires, arrowUntil;
         int heading = -1, camera = -1;
@@ -38,7 +40,7 @@ namespace GuoGuo
 
         // Arrow observations are independent from the slower atlas lookup. Do not
         // substitute the user's heading, the guide's camera or the radar bearing.
-        public void Observe(MapFrame game, MapFrame guide)
+        public void Observe(MapFrame game, MapFrame guide, long? captured = null)
         {
             lock(gate)
             {
@@ -46,7 +48,7 @@ namespace GuoGuo
                 if (guide != null && guide.Arrow >= 0)
                 {
                     heading = guide.Arrow;
-                    arrowUntil = clock.ElapsedMilliseconds + 650;
+                    arrowUntil = (captured ?? Timestamp) + 650;
                 }
                 else if (guide == null) arrowUntil = 0;
             }
@@ -74,8 +76,9 @@ namespace GuoGuo
             return last;
         }
 
-        public void Match(MapFrame game, MapFrame guide, TeyvatAtlas atlas)
+        public void Match(MapFrame game, MapFrame guide, TeyvatAtlas atlas, long? captured = null)
         {
+            long deadline = (captured ?? Timestamp) + MaxFixAge;
             MapMatch result = null;
             string info = atlas == null ? "未选择全图" : "正在定位";
             if (atlas != null && game != null && guide != null)
@@ -102,8 +105,11 @@ namespace GuoGuo
             }
             lock (gate)
             {
+                // A cold atlas load can take seconds. Its fix may seed the
+                // next search but must never become a fresh on-screen badge.
+                if (Timestamp >= deadline) return;
                 report = info;
-                expires = clock.ElapsedMilliseconds + 2200;
+                expires = deadline;
                 position = result;
             }
         }

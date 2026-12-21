@@ -32,7 +32,19 @@ namespace GuoGuo
             var box = Locate(frame.Size,region);
             var crop = frame.Clone(box,PixelFormat.Format32bppArgb);
             guide = MapFrame.Read(crop);
-            if (!region.DefaultLayout || (guide!=null && guide.Arrow>=0)) return crop;
+            if (guide != null && guide.Arrow >= 0)
+                return GuideLocator.Center(frame, box, crop, ref guide);
+            // Calibration is a hint. An edited guide can move the compass, even
+            // within one episode. Do not persist the inferred box as a preference.
+            if (!region.DefaultLayout)
+            {
+                MapFrame detected;
+                var corrected = GuideLocator.Find(frame, out detected);
+                if (corrected == null) return crop;
+                crop.Dispose();
+                guide = detected;
+                return corrected;
+            }
             // A guide recorded on controller has a smaller circle further right.
             var alternative = Locate(frame.Size,new MapRegion { x=10.83, y=12.59, size=16.48 });
             var pad = frame.Clone(alternative,PixelFormat.Format32bppArgb);
@@ -51,7 +63,8 @@ namespace GuoGuo
             }
             if (padFrame!=null && (padFrame.Arrow>=0 || (padFrame.Camera>=0 && (guide==null || guide.View<0))))
             {
-                crop.Dispose(); guide=padFrame; return pad;
+                crop.Dispose(); guide=padFrame;
+                return GuideLocator.Center(frame, alternative, pad, ref guide);
             }
             pad.Dispose(); return crop;
         }

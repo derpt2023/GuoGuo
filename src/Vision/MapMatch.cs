@@ -26,7 +26,7 @@ namespace GuoGuo
             return zoom > 1 ? new MapMatch(X / zoom, Y / zoom) : this;
         }
 
-        MapMatch(double dx, double dy)
+        internal MapMatch(double dx, double dy)
         {
             X = dx;
             Y = dy;
@@ -79,7 +79,7 @@ namespace GuoGuo
             if (game == null || video == null || (game.View < 0 && video.View < 0)) return null;
             var a = Texture(game, 1);
             MapMatch match = null;
-            double best = 0;
+            double best = 0, zoom = 1;
             foreach (double scale in Scales)
             {
                 double score;
@@ -87,9 +87,10 @@ namespace GuoGuo
                 if (next == null || score <= best) continue;
                 match = next;
                 best = score;
+                zoom = scale;
                 if (best > .79) break;
             }
-            return match;
+            return match == null ? null : LocalAlignment.Refine(game, video, match, zoom);
         }
 
         static MapMatch Align(Feature[] a, Feature[] b, out double best)

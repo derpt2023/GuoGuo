@@ -21,6 +21,7 @@ namespace GuoGuo
             public double Scale { get; set; }
             public double Left { get; set; }
             public double Top { get; set; }
+            internal double StepX, StepY;
             internal Rectangle Bounds;
         }
 
@@ -60,7 +61,7 @@ namespace GuoGuo
                         if (!File.Exists(image)) continue;
                         int w,h;
                         byte[] block;
-                        try { block=CityDecoder.Read(image,out w,out h); }
+                        try { block=CityDecoder.Read(image,city,out w,out h); }
                         catch (COMException) { continue; }
                         if (block==null || w>sheet.Width-120) continue;
                         if (x+w>sheet.Width-60) { x=60; y+=row+8; row=0; }
@@ -102,7 +103,7 @@ namespace GuoGuo
             [DllImport(Dll)] static extern int WICConvertBitmapSource(ref Guid format,IntPtr source,out IntPtr bitmap);
             [DllImport(Dll)] static extern int IWICBitmapSource_CopyPixels_Proxy(IntPtr bitmap,IntPtr area,int stride,int size,[Out] byte[] pixels);
 
-            public static byte[] Read(string path,out int width,out int height)
+            public static byte[] Read(string path,City city,out int width,out int height)
             {
                 IntPtr factory=IntPtr.Zero,decoder=IntPtr.Zero,frame=IntPtr.Zero,scaler=IntPtr.Zero,gray=IntPtr.Zero;
                 try
@@ -111,8 +112,12 @@ namespace GuoGuo
                     Marshal.ThrowExceptionForHR(IWICImagingFactory_CreateDecoderFromFilename_Proxy(factory,path,IntPtr.Zero,0x80000000,0,out decoder));
                     Marshal.ThrowExceptionForHR(IWICBitmapDecoder_GetFrame_Proxy(decoder,0,out frame));
                     Marshal.ThrowExceptionForHR(IWICBitmapSource_GetSize_Proxy(frame,out width,out height));
+                    int sourceWidth=width,sourceHeight=height;
                     width=(width+2)/4; height=(height+2)/4;
                     if (width<90 || height<90 || width>1600 || height>1600) return null;
+                    // Some city sheet dimensions are not divisible by four.
+                    city.StepX=sourceWidth/(4.0*width*city.Scale);
+                    city.StepY=sourceHeight/(4.0*height*city.Scale);
                     Marshal.ThrowExceptionForHR(IWICImagingFactory_CreateBitmapScaler_Proxy(factory,out scaler));
                     Marshal.ThrowExceptionForHR(IWICBitmapScaler_Initialize_Proxy(scaler,frame,width,height,3));
                     var format=new Guid("6fddc324-4e03-4bfe-b185-3d77768dc908"); // GUID_WICPixelFormat8bppGray
@@ -132,36 +137,20 @@ namespace GuoGuo
             }
         }
 
-        Fix CityPosition(Fix match,double diameter)
+        Fix CityPosition(Fix match)
         {
             if (match==null) return null;
             foreach (var city in cities.Layers)
             {
                 Rectangle r=city.Bounds;
                 if (!r.Contains(match.X,match.Y)) continue;
-                double x=cities.OriginX-city.Left/4+(match.X-r.Left+.5)/city.Scale;
-                double y=cities.OriginY-city.Top/4+(match.Y-r.Top+.5)/city.Scale;
+                double x=cities.OriginX-city.Left/4+(match.WorldX-r.Left)*city.StepX;
+                double y=cities.OriginY-city.Top/4+(match.WorldY-r.Top)*city.StepY;
                 return new Fix { X=(int)Math.Round(x),Y=(int)Math.Round(y), preciseX=x,preciseY=y,
-                    Scale=city.Scale,Score=match.Score,cityX=match.X,cityY=match.Y,diameter=diameter };
+                    Scale=city.Scale,Score=match.Score,cityX=match.X,cityY=match.Y,diameter=match.diameter };
             }
             return null;
         }
 
-        Fix TrackCity(MapFrame map,Fix previous)
-        {
-            var fine=Make(map,previous.diameter,1,width);
-            if (fine.Points.Length<32 || fine.Power<3500) return null;
-            var tracked=Refine(fine,previous.cityX,previous.cityY,16);
-            return tracked.Score>.44 ? CityPosition(tracked,previous.diameter) : null;
-        }
-
-        Fix SearchCities(MapFrame map,double diameter)
-        {
-            var first=CityPosition(MatchLayer(map,diameter,null),diameter);
-            if (first!=null && first.Score>.65) return first;
-            // Some guides crop the outer 10% of the minimap for text labels.
-            var cropped=CityPosition(MatchLayer(map,diameter*.90,null),diameter*.90);
-            return first==null || (cropped!=null && cropped.Score>first.Score) ? cropped : first;
-        }
     }
 }
