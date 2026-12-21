@@ -24,8 +24,8 @@ Follow video guides in Genshin Impact. A minimap arc shows the route heading, an
 
 - **Floating player** — Play Bilibili videos, livestreams and local files. Click or drag the progress bar below the title to seek in a video. Sign in before playing, bookmark a guide and resume later. GuoGuo enables available Chinese subtitles, turns off scrolling video comments and selects the highest quality available to your account by default.
 - **Immersive mode** — Press `0` for click-through at 24% of your normal opacity. Press it again to restore the window. You can also add a cutout around the pointer. Undock the window to let it jump to the opposite corner when the pointer enters.
-- **Combat pause** — Chinese caption cues such as “暂停” or “清怪” pause playback and dim the window. Press `~` or your custom play key when ready to resume and restore opacity.
-- **Comment overlay** — Press `8` to toggle comments for the current Bilibili video or livestream. With **弹幕投射** enabled, comments scroll only over the game. Each line passes behind the minimap, radar and player without changing lanes. Turn off **弹幕投射** to return comments to the player.
+- **[Combat pause](docs/cues.md)** — By default, caption cues such as “暂停” (pause), “清怪” (clear enemies) and “镇守” (guard) immediately pause playback and dim the window. Under **跑图辅助 → 清怪暂停**, set up to 10 keywords and a delay of 0–60 seconds. You can restore the default keywords without changing the delay. Press `~` or your custom play key to resume and restore opacity.
+- **Comment overlay** — Press `8` to toggle comments for the current Bilibili video or livestream. With **弹幕投射** enabled, comments scroll only over the game. Each line passes behind the minimap, radar and player without changing lanes. Press `~` to pause the video and freeze comments in place. Press it again to resume scrolling from the same spot. Choose the top or bottom under **显示位置** and use **弹幕密度** to set the comment area to 5%–100% of the game window’s height (default 38%). Turn off **弹幕投射** to return comments to the player.
 
 <img src="docs/assets/player.png" alt="Playback controls and seek bar in the floating player" width="560">
 
@@ -42,21 +42,21 @@ Follow video guides in Genshin Impact. A minimap arc shows the route heading, an
 
 ## Download
 
-[**GuoGuo v0.2.5**](https://github.com/derpt2023/GuoGuo/releases/tag/v0.2.5) resumes multipart videos at the saved part and position, lets you adjust guide badge opacity and can advance past black narration screens in Genshin Impact. The game hotkey component now supports all ten shortcuts and can start with GuoGuo.
+[**GuoGuo v0.2.6**](https://github.com/derpt2023/GuoGuo/releases/tag/v0.2.6) improves scrolling smoothness. Comments now pause with the video and resume from the same spot. You can also adjust the height of the comment area and customize the keywords and delay for combat pauses.
 
 | Portable archive | Target |
 | --- | --- |
-| [`GuoGuo_0.2.5_windows-x64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-x64.zip) | Recommended for most Intel and AMD PCs |
-| [`GuoGuo_0.2.5_windows-x86.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-x86.zip) | 32-bit Windows and PCs that require a 32-bit application |
-| [`GuoGuo_0.2.5_windows-arm64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-arm64.zip) | Windows on Arm with native .NET Framework 4.8.1, pending hardware validation |
+| [`GuoGuo_0.2.6_windows-x64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.6/GuoGuo_0.2.6_windows-x64.zip) | Recommended for most Intel and AMD PCs |
+| [`GuoGuo_0.2.6_windows-x86.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.6/GuoGuo_0.2.6_windows-x86.zip) | 32-bit Windows and PCs that require a 32-bit application |
+| [`GuoGuo_0.2.6_windows-arm64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.6/GuoGuo_0.2.6_windows-arm64.zip) | Windows on Arm with native .NET Framework 4.8.1, pending hardware validation |
 
-You need Windows 10 or 11, .NET Framework 4.8 or newer, and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The Windows binaries are unsigned. Download them from [GitHub Releases](https://github.com/derpt2023/GuoGuo/releases) and use [SHA256SUMS.txt](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/SHA256SUMS.txt) to verify the archive manually.
+You need Windows 10 or 11, .NET Framework 4.8 or newer, and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The Windows binaries are unsigned. Download them from [GitHub Releases](https://github.com/derpt2023/GuoGuo/releases) and use [SHA256SUMS.txt](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.6/SHA256SUMS.txt) to verify the archive manually.
 
 ### In-app updates
 
 GuoGuo checks GitHub for the latest stable release at startup by default. Under **偏好设置 → 软件更新**, disable automatic checks or click **检查更新** to check manually. When an update is available, click **下载并更新** and confirm. GuoGuo downloads the archive for your installed architecture, verifies its SHA-256 digest, exits, updates in place and restarts. Your library, preferences and maps stay in place.
 
-If you use v0.2.4, you can update directly in the app. For earlier versions or manual updates, exit GuoGuo and extract the entire archive to the original folder so that `GuoGuo.exe` and `GuoGuo.Keys.exe` are updated together.
+If you use v0.2.4 or v0.2.5, you can update directly in the app. For earlier versions or manual updates, exit GuoGuo and extract the entire archive to the original folder so that `GuoGuo.exe` and `GuoGuo.Keys.exe` are updated together.
 
 ## Quick start
 

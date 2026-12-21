@@ -24,8 +24,8 @@
 
 - **悬浮播放** — 支持 B 站视频、直播和本地文件。点播时可点击或拖动标题栏下方的进度条，攻略库支持收藏和续播。可提前登录 B 站，默认开启可用的中文字幕、关闭视频弹幕，并优先选择账号可用的最高画质。
 - **沉浸模式** — 按 `0` 隐藏边框，让点击穿透到游戏。不透明度降至原来的 24%，再按一次恢复。可让圆孔跟随光标，解除左下角固定后还能让浮窗跳到屏幕对角。
-- **清怪暂停** — 读到「暂停」「清怪」「击败这里的魔物」等字幕就暂停并淡化浮窗。打完怪按 `~` 或自定义播放键继续，浮窗恢复原不透明度。
-- **弹幕投射** — 按 `8` 开关当前 B 站视频或直播的弹幕。开启投射后，弹幕只在游戏中滚动，沿原轨道从小地图、雷达和浮窗下方穿过。关闭投射，弹幕回到浮窗。
+- **[清怪暂停](docs/cues.md)** — 默认读到「暂停」「清怪」「镇守」等字幕就暂停并淡化浮窗。在 **跑图辅助 → 清怪暂停** 可设置最多 10 个关键词和 0–60 秒的暂停延迟，也可单独恢复默认关键词。按 `~` 或自定义播放键继续，浮窗恢复原不透明度。
+- **弹幕投射** — 按 `8` 开关当前 B 站视频或直播的弹幕。开启投射后，弹幕只在游戏中滚动，沿原轨道从小地图、雷达和浮窗下方穿过。按 `~` 暂停视频时，弹幕停在原位。再按一次，弹幕从原处继续滚动。可在「显示位置」选择屏幕上方或下方，用「弹幕密度」调整弹幕区占游戏画面高度的比例（5%–100%，默认 38%）。关闭投射，弹幕回到浮窗。
 
 <img src="docs/assets/player.png" alt="悬浮窗的播放、静音、倍速和进度控制" width="560">
 
@@ -42,21 +42,21 @@
 
 ## 下载
 
-[**正式版 v0.2.5**](https://github.com/derpt2023/GuoGuo/releases/tag/v0.2.5) 会记住上次播放的分 P 和进度，支持调节主播徽章不透明度，也能自动继续原神的黑底旁白。游戏热键组件现已支持全部十项快捷键，可随锅锅启动。
+[**正式版 v0.2.6**](https://github.com/derpt2023/GuoGuo/releases/tag/v0.2.6) 改善了弹幕滚动的流畅度。暂停攻略时，弹幕会停在原位，继续播放后沿原轨道滚动。现在可以调整弹幕密度，也可以自定义清怪暂停的关键词和延迟。
 
 | 便携包 | 适用环境 |
 | --- | --- |
-| [`GuoGuo_0.2.5_windows-x64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-x64.zip) | 推荐给大多数 Intel 和 AMD 电脑 |
-| [`GuoGuo_0.2.5_windows-x86.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-x86.zip) | 32 位 Windows 或需要运行 32 位程序的电脑 |
-| [`GuoGuo_0.2.5_windows-arm64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-arm64.zip) | Windows on Arm，需原生 .NET Framework 4.8.1，待实机验证 |
+| [`GuoGuo_0.2.6_windows-x64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.6/GuoGuo_0.2.6_windows-x64.zip) | 推荐给大多数 Intel 和 AMD 电脑 |
+| [`GuoGuo_0.2.6_windows-x86.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.6/GuoGuo_0.2.6_windows-x86.zip) | 32 位 Windows 或需要运行 32 位程序的电脑 |
+| [`GuoGuo_0.2.6_windows-arm64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.6/GuoGuo_0.2.6_windows-arm64.zip) | Windows on Arm，需原生 .NET Framework 4.8.1，待实机验证 |
 
-需要 Windows 10 / 11、.NET Framework 4.8 或更高版本和 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。以上程序尚未签名。请从 [GitHub Releases](https://github.com/derpt2023/GuoGuo/releases) 下载，手动校验时可对照 [SHA256SUMS.txt](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/SHA256SUMS.txt)。
+需要 Windows 10 / 11、.NET Framework 4.8 或更高版本和 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。以上程序尚未签名。请从 [GitHub Releases](https://github.com/derpt2023/GuoGuo/releases) 下载，手动校验时可对照 [SHA256SUMS.txt](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.6/SHA256SUMS.txt)。
 
 ### 软件更新
 
 锅锅默认在启动时查询 GitHub 上的最新正式版。在 **偏好设置 → 软件更新** 可以关闭自动检查，或随时点 **检查更新**。有新版时，点 **下载并更新** 并确认。锅锅会下载与当前程序架构相同的便携包，核对 SHA-256，校验通过后退出，在原目录更新并重新启动。攻略库、偏好设置和地图都会保留。
 
-使用 v0.2.4 的玩家可直接在锅锅内更新。从更早版本升级或手动更新时，请先退出锅锅，将完整便携包解压到原目录，确保 `GuoGuo.exe` 和 `GuoGuo.Keys.exe` 一起更新。
+使用 v0.2.4 或 v0.2.5 的玩家可直接在锅锅内更新。从更早版本升级或手动更新时，请先退出锅锅，将完整便携包解压到原目录，确保 `GuoGuo.exe` 和 `GuoGuo.Keys.exe` 一起更新。
 
 ## 快速开始
 
