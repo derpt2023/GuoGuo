@@ -58,6 +58,7 @@ namespace GuoGuo
             string vision = String.IsNullOrEmpty(frameProblem) ? navigator.Status : frameProblem;
             if (P.radar && mapProblem != "") vision += " · " + mapProblem;
             if (P.cacheSeconds > 0 && cacheProblem != "") vision += " · " + cacheProblem;
+            TraceStatus(vision);
             Send(new { type="live", game=running, seconds=current==null?0:current.seconds,
                 vision=game.IsEmpty ? "等待游戏切到前台 · " + vision : vision,
                 talk="自动对话 · " + dialog.Status,

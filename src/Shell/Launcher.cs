@@ -95,6 +95,7 @@ namespace GuoGuo
                     if (e.Source == Home && !closing) HandleMessage(e.WebMessageAsJson);
                 };
                 Fit();
+                StartTrace();
                 if (!testing) hotkeys = new Hotkeys(Shortcut, () => player != null);
                 SetupTracking();
                 LoadAvatar();
@@ -123,7 +124,7 @@ namespace GuoGuo
         void State(bool clear = false)
         {
             Send(new { type="state", prefs=P, items=Data.items, root=store.Root, clear=clear, hasAvatar=Data.avatar!=null, gamePath=Data.gamePath, mapPath=atlasPath,
-                playing=current == null ? "" : current.source });
+                gameKeys=gameKeys != null && gameKeys.Ready, playing=current == null ? "" : current.source });
         }
 
         void Notice(string text)
@@ -143,6 +144,7 @@ namespace GuoGuo
         void Configure()
         {
             if (hotkeys != null) hotkeys.Configure(P.keys);
+            if (gameKeys != null && gameKeys.Bindings != hotkeys.PlaybackBindings) StopGameKeys();
             if (!P.dialog && dialog.Enabled) dialog.Enabled = false;
             dialog.SelectOptions = P.selectOptions;
             if (!P.danmaku) chat.Clear();
@@ -172,7 +174,9 @@ namespace GuoGuo
             if (e.Cancel || closing) return;
             closing = true;
             updates.Dispose(); anim.Dispose(); samples.Dispose();
+            StopGameKeys();
             if (hotkeys != null) hotkeys.Dispose();
+            StopTrace();
             dialog.Dispose();
             if (player != null) player.Close();
             navigator.Dispose();

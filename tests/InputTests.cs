@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
+using Channel = GuoGuo.GameMediaKeys.Source;
 
 namespace GuoGuo
 {
@@ -21,6 +22,8 @@ namespace GuoGuo
                     GameMediaKeys.NativeModifiers(4) == 1 && GameMediaKeys.NativeModifiers(7) == 7,
                     "Win32 modifier order");
             CheckMediaKeys();
+            CheckRawKeys();
+            CheckPresses();
             defaults["toggle"] = "Ctrl+Alt+F6，X1, Pad:LT+RS";
             Require(Hotkeys.Validate(defaults) == null, "combined bindings");
             defaults["toggle"] = "";
@@ -53,6 +56,63 @@ namespace GuoGuo
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr id, IntPtr detail);
 
+        private static void CheckRawKeys()
+        {
+            var keys = new RawMediaKeys();
+            int plain = Hotkeys.Chord.Parse("toggle", "~").Identity;
+            int shifted = Hotkeys.Chord.Parse("toggle", "Shift+~").Identity;
+            keys.Bind(plain);
+            Require(keys.Edge(0x29, 0, 229) == plain, "physical grave under IME");
+            Require(keys.Edge(0x29, 0, 192) == 0, "IME repeat");
+            Require(keys.Edge(0x29, 1, 192) == 0, "grave break");
+            Require(keys.Edge(0x29, 2, 229) == 0 && keys.Edge(0x29, 4, 229) == 0,
+                "extended scan codes are not grave");
+            keys.Edge(0x2a, 0, 16);
+            Require(keys.Edge(0x29, 0, 192) == 0, "explicit non-play shifted binding");
+            keys.Edge(0x29, 1, 192);
+            keys.Bind(shifted);
+            keys.Edge(0x36, 0, 16);
+            keys.Edge(0x2a, 1, 16);
+            Require(keys.Edge(0x29, 0, 223) == shifted, "right Shift still held");
+            keys.Edge(0x36, 1, 16);
+            Require(keys.Edge(0x29, 0, 192) == 0, "modifier release while held");
+            keys.Edge(0x29, 1, 192);
+            Require(keys.Edge(0x29, 0, 192) == plain, "second physical press");
+            keys.Reset();
+            Require(keys.Edge(0x29, 0, 192) == 0, "removed playback binding");
+            var combo = Hotkeys.Chord.Parse("toggle", "Ctrl+Alt+F6");
+            keys.Bind(combo.Identity);
+            keys.Edge(0x1d, 2, 17);
+            keys.Edge(0x38, 0, 18);
+            Require(keys.Edge(0x40, 0, combo.Key) == combo.Identity, "custom raw combo");
+            keys.Edge(0x40, 1, combo.Key);
+            keys.Edge(0x1d, 3, 17);
+            Require(keys.Edge(0x40, 0, combo.Key) == 0, "released right Ctrl");
+        }
+
+        private static void CheckPresses()
+        {
+            var presses = new GameMediaKeys.Presses();
+            const int key = 192;
+            foreach (Channel first in new[] { Channel.Raw, Channel.Hotkey, Channel.Poll })
+            {
+                presses.Clear();
+                Require(presses.Accept(key, first, 50), "first channel " + first);
+                foreach (Channel other in new[] { Channel.Raw, Channel.Hotkey, Channel.Poll })
+                    if (other != first)
+                        Require(!presses.Accept(key, other, 42), "duplicate " + other);
+                Require(presses.Accept(key, first, 75), "quick second press");
+                Require(presses.Accept(117, Channel.Raw, 76), "independent key");
+            }
+            presses.Clear();
+            Require(presses.Accept(key, Channel.Hotkey, 0) && presses.Accept(key, Channel.Hotkey, 56)
+                && !presses.Accept(key, Channel.Raw, 1) && !presses.Accept(key, Channel.Raw, 57),
+                "queued system hotkeys before raw packets");
+            Require(presses.Accept(key, Channel.Poll, 400), "poll fallback");
+            Require(presses.Accept(key, Channel.Raw, Int32.MaxValue - 5)
+                && !presses.Accept(key, Channel.Hotkey, Int32.MinValue + 2), "tick wrap");
+        }
+
         // Use a dedicated message-only window and a rarely assigned test chord.
         // Only WM_HOTKEY is sent, to our own window. No keyboard input is injected.
         private static void CheckMediaKeys()
@@ -63,26 +123,32 @@ namespace GuoGuo
                 key, Hotkeys.Chord.Parse("toggle", "X1"), Hotkeys.Chord.Parse("dialog", "-")
             };
             IntPtr target = new IntPtr(42);
-            int count = 0;
+            int count = 0, fallback = 0;
             using (var a = new GameMediaKeys(() => target, () => count++))
-            using (var b = new GameMediaKeys(() => target, () => count++))
+            using (var b = new GameMediaKeys(() => target, () => fallback++))
             {
                 a.Sync(target, bindings);
                 Require(!a.Owns(bindings[1]) && !a.Owns(bindings[2]), "only playback keys registered");
                 if (!a.Owns(key))
                 {
                     Console.WriteLine("Test hotkey occupied, using polling fallback");
-                    Require(key.KeyEdge(true, 7) && !key.KeyEdge(true, 7), "fallback edge");
+                    a.Poll(key);
+                    Require(count == 1, "occupied key fallback");
                     return;
                 }
                 b.Sync(target, bindings);
                 Require(!b.Owns(key), "collision fallback");
+                if (key.KeyEdge(true, 7)) b.Poll(key);
+                if (key.KeyEdge(true, 7)) b.Poll(key);
+                Require(fallback == 1, "fallback edge delivered once");
                 IntPtr detail = new IntPtr((key.Key << 16) | 7);
                 SendMessage(a.Handle, 0x0312, (IntPtr)key.Identity, detail);
                 Require(count == 1, "playback shortcut delivered once");
                 target = IntPtr.Zero;
                 SendMessage(a.Handle, 0x0312, (IntPtr)key.Identity, detail);
                 Require(count == 1 && !a.Owns(key), "stale shortcut after focus change");
+                b.Poll(key);
+                Require(fallback == 1, "stale poll after focus change");
                 b.Sync(target, bindings);
                 target = new IntPtr(43);
                 b.Sync(target, bindings);

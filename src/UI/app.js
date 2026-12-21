@@ -342,6 +342,15 @@ function tools() {
 function keys() {
   return (
     block(
+      '游戏内播放键',
+      row(
+        '管理员模式游戏',
+        data.gameKeys ? '独立热键组件正在运行。退出锅锅或更改播放键时会自动关闭。' :
+          '原神以管理员身份运行时，可让独立组件接收播放键。需在 Windows 中确认，仅本次运行有效。',
+        btn('gameKeys', data.gameKeys ? '关闭组件' : '启用游戏热键', '', data.gameKeys ? 'ghost' : 'primary')
+      )
+    ) +
+    block(
       '快捷键绑定',
       '<div class="keys-grid">' +
         Object.entries(keyNames)
@@ -373,6 +382,7 @@ function settings() {
     block(
       'B 站播放',
       row('B 站账号', '在官方网页完成登录，攻略浮窗会沿用该登录状态。', login()) +
+        option('biliSubtitles', '自动开启中文字幕', '优先简体字幕。部分字幕需要登录后才能使用。') +
         option('biliDanmaku', '开启视频弹幕', '使用 B 站播放器自带的弹幕，与直播间弹幕投射分开控制。') +
         option('highest', '优先最高画质', '根据视频和账号权限，选择可用的最高清晰度。')
     ) +
@@ -407,7 +417,7 @@ function settings() {
     block(
       '关于锅锅',
       row(
-        '锅锅 GuoGuo · 0.2.0',
+        '锅锅 GuoGuo · 0.2.1',
         'Windows 桌面跑图助手，视频通过系统 WebView2 播放。',
         btn('page', '使用指南', 'help', 'secondary', 'help')
       )

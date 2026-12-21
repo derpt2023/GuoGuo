@@ -5,8 +5,8 @@ using System.Windows.Forms;
 
 namespace GuoGuo
 {
-    // Use system hotkeys for the player's toggle while gaming. Other actions,
-    // unavailable registrations, mouse buttons and XInput keep edge polling.
+    // Keep polling edges even if Windows accepted the hotkey registration.
+    // Some exclusive games suppress WM_HOTKEY without reporting an error.
     internal sealed class Hotkeys : IDisposable
     {
         private readonly Timer timer = new Timer { Interval = 25 };
@@ -16,6 +16,20 @@ namespace GuoGuo
         private readonly Controllers controllers = new Controllers();
         private List<Chord> chords = new List<Chord>();
         private bool hasPad, hasToggle, prime;
+        private bool externalPlayback;
+        internal bool ExternalPlayback
+        {
+            get { return externalPlayback; }
+            set { if (value) media.Release(); externalPlayback = value; }
+        }
+        internal string PlaybackBindings
+        {
+            get
+            {
+                return String.Join(",", chords.FindAll(c => c.Action == "toggle" && c.Key > 6)
+                    .ConvertAll(c => c.Identity.ToString()));
+            }
+        }
 
         public static Dictionary<string, string> Defaults
         {
@@ -82,7 +96,7 @@ namespace GuoGuo
 
         private IntPtr GameTarget()
         {
-            if (!hasToggle || !hasPlayer()) return IntPtr.Zero;
+            if (ExternalPlayback || !hasToggle || !hasPlayer()) return IntPtr.Zero;
             System.Drawing.Rectangle bounds;
             bool starRail;
             IntPtr game = GameWindow.ForegroundGame(out bounds, out starRail);
@@ -132,19 +146,24 @@ namespace GuoGuo
             int modifiers = (IsDown(17) ? 1 : 0) | (IsDown(16) ? 2 : 0) |
                             (IsDown(18) ? 4 : 0) | (IsDown(91) || IsDown(92) ? 8 : 0);
             if (hasPad) controllers.Update();
-            string pending = null;
+            Chord pending = null;
             foreach (Chord chord in chords)
             {
                 bool hit = chord.Pad == 0
-                    ? chord.KeyEdge(IsDown(chord.Key), modifiers) && !media.Owns(chord)
+                    ? chord.KeyEdge(IsDown(chord.Key), modifiers)
                     : controllers.Pressed(chord.Pad, chord.Action == "stop");
-                if (hit && (pending == null || chord.Action == "stop")) pending = chord.Action;
+                if (hit && (pending == null || chord.Action == "stop")) pending = chord;
             }
             bool armed = !prime;
             prime = false;
-            if (armed && pending != null && (pending == "stop" || (pending == "toggle" && game != IntPtr.Zero)
-                || !GameWindow.HasTextCaret()))
-                callback(pending);
+            if (!armed || pending == null) return;
+            if (ExternalPlayback && pending.Action == "toggle" && pending.Key > 6 &&
+                !GameWindow.ForegroundBounds().IsEmpty) return;
+            if (pending.Action == "toggle" && game != IntPtr.Zero && pending.Key > 6)
+                media.Poll(pending);
+            else if (pending.Action == "stop" || (pending.Action == "toggle" && game != IntPtr.Zero)
+                || !GameWindow.HasTextCaret())
+                callback(pending.Action);
         }
 
         internal sealed class Chord

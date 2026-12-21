@@ -46,6 +46,7 @@ namespace GuoGuo
                     case "resetKeys": P.keys = Hotkeys.Defaults; Change(P); break;
                     case "resetMaps": P.gameMap = new MapRegion(); Change(P); break;
                     case "login": Login(); break;
+                    case "gameKeys": SwitchGameKeys(); break;
                     case "pickMap": ChooseAtlas(false); break;
                     case "autoMap": ChooseAtlas(true); break;
                     case "controllerMaps":

@@ -40,6 +40,9 @@ Copy-Item "$wv\NOTICE.txt" "$out\NOTICE-WebView2.txt"
 Copy-Item 'docs\QuickStart.txt' "$out\QuickStart.txt"
 Copy-Item 'src\UI\*' "$out\UI" -Recurse -Force
 $platform = if ($Arch -eq 'arm64') { 'anycpu' } else { $Arch }
+$keySources = 'GameWindow','Hotkeys','GameMediaKeys','RawMediaKeys' | ForEach-Object { "src\Input\$_.cs" }
+& "$fx\csc.exe" /nologo /optimize+ /utf8output /codepage:65001 "/platform:$platform" /target:winexe "/out:$out\GuoGuo.Keys.exe" /win32icon:src\UI\guoguo.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll tools\PlaybackKeys.cs @keySources
+if ($LASTEXITCODE) { throw 'Game playback helper build failed' }
 $options = @('/nologo','/optimize+','/utf8output','/codepage:65001',"/platform:$platform",'/warn:4')
 $options += '/resource:src\Player\bridge.js,GuoGuo.Player.bridge.js'
 $source = (Get-ChildItem -Path src -Filter '*.cs' -Recurse).FullName
@@ -60,8 +63,8 @@ if ($Test -or $Preview -or $TestVideo) {
     Remove-Item -LiteralPath "$out\Checks.exe"
 }
 if ($Pack) {
-    $zip = "$PSScriptRoot\dist\GuoGuo_0.2.0_windows-$Arch.zip"
-    $files = 'GuoGuo.exe','UI','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','LICENSE-WebView2.txt','NOTICE-WebView2.txt','QuickStart.txt' | ForEach-Object { "$out\$_" }
+    $zip = "$PSScriptRoot\dist\GuoGuo_0.2.1_windows-$Arch.zip"
+    $files = 'GuoGuo.exe','GuoGuo.Keys.exe','UI','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','LICENSE-WebView2.txt','NOTICE-WebView2.txt','QuickStart.txt' | ForEach-Object { "$out\$_" }
     Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
     Get-FileHash $zip
 }

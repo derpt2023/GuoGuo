@@ -5,21 +5,27 @@ using System.Windows.Forms;
 
 namespace GuoGuo
 {
-    // Registration is scoped to a foreground game and a running player. A
-    // message-only window receives WM_HOTKEY even with the launcher minimized.
+    // A single message-only window handles the physical keyboard and system
+    // hotkeys. Registration lasts only while the game and player are active.
     internal sealed class GameMediaKeys : NativeWindow, IDisposable
     {
-        private const int Hotkey = 0x0312;
+        private const int Hotkey = 0x0312, Input = 0xff;
         private const int NoRepeat = 0x4000;
         private readonly Func<IntPtr> target;
         private readonly Action toggle;
         private readonly HashSet<int> registered = new HashSet<int>();
+        private readonly RawMediaKeys raw = new RawMediaKeys();
+        private readonly Presses presses = new Presses();
+        private bool listening;
         private IntPtr active;
+        internal static Action<string> Trace { get; set; }
 
         [DllImport("user32.dll")]
         private static extern bool RegisterHotKey(IntPtr handle, int id, int modifiers, int key);
         [DllImport("user32.dll")]
         private static extern bool UnregisterHotKey(IntPtr handle, int id);
+        [DllImport("user32.dll")]
+        private static extern int GetMessageTime();
 
         internal GameMediaKeys(Func<IntPtr> target, Action toggle)
         {
@@ -45,32 +51,113 @@ namespace GuoGuo
             Release();
             if (game == IntPtr.Zero) return;
             active = game;
+            int count = 0;
             foreach (var chord in bindings)
             {
-                // Never claim mouse buttons or F12 (reserved for debuggers).
-                if (chord.Action != "toggle" || chord.Key <= 6 || chord.Key == (int)Keys.F12) continue;
+                if (chord.Action != "toggle" || chord.Key <= 6) continue;
                 int id = chord.Identity;
+                raw.Bind(id);
+                count++;
+                if (chord.Key == (int)Keys.F12) continue; // Reserved for debuggers.
                 if (RegisterHotKey(Handle, id, NoRepeat | NativeModifiers(chord.Modifiers), chord.Key))
                     registered.Add(id);
             }
+            if (count == 0) return;
+            listening = RawMediaKeys.Register(Handle);
+            if (listening) raw.SeedModifiers();
+            Log("registered raw=" + listening + " hotkey=" + registered.Count + "/" + count);
         }
 
         internal void Release()
         {
+            if (active == IntPtr.Zero) return;
             active = IntPtr.Zero;
+            if (listening) RawMediaKeys.Register(IntPtr.Zero);
+            listening = false;
+            raw.Reset();
+            presses.Clear();
             foreach (int id in registered) UnregisterHotKey(Handle, id);
             registered.Clear();
+            Log("released");
+        }
+
+        private static void Log(string status)
+        {
+            var trace = Trace;
+            if (trace != null) trace(status);
+        }
+
+        internal void Poll(Hotkeys.Chord chord)
+        {
+            if (chord.Action == "toggle" && chord.Key > 6)
+                Dispatch(chord.Identity, Source.Poll, Environment.TickCount);
         }
 
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg != Hotkey) { base.WndProc(ref m); return; }
-            int id = m.WParam.ToInt32();
-            if (!registered.Contains(id)) return;
+            if (m.Msg == Hotkey)
+            {
+                int id = unchecked((int)m.WParam.ToInt64());
+                if (registered.Contains(id)) Dispatch(id, Source.Hotkey, GetMessageTime());
+                return;
+            }
+            if (m.Msg == Input && listening)
+            {
+                try
+                {
+                    int id = raw.Read(m.LParam);
+                    if (id != 0) Dispatch(id, Source.Raw, GetMessageTime());
+                }
+                finally { base.WndProc(ref m); } // WM_INPUT cleanup
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        private void Dispatch(int id, Source source, int time)
+        {
+            if (active == IntPtr.Zero) return;
             // Alt-Tab, player close or a text field may have changed focus
             // since this message was queued. Never act on a stale shortcut.
             if (target() != active) { Release(); return; }
+            if (!presses.Accept(id, source, time)) { Log("duplicate " + source); return; }
+            Log("toggle " + source);
             toggle();
+        }
+
+        internal enum Source { Raw = 1, Hotkey = 2, Poll = 4 }
+
+        // Each channel reports edges, not repeats. Match one edge from each
+        // channel per press in either delivery order. A second edge from the
+        // same channel is always a fresh press, even within the matching window.
+        internal sealed class Presses
+        {
+            private sealed class Press
+            {
+                internal int Key, Time;
+                internal Source Seen;
+            }
+
+            private readonly List<Press> recent = new List<Press>();
+            internal void Clear() { recent.Clear(); }
+
+            internal bool Accept(int id, Source channel, int time)
+            {
+                int key = id & 255;
+                for (int i = recent.Count - 1; i >= 0; i--)
+                {
+                    int elapsed = unchecked(time - recent[i].Time); // TickCount wraps.
+                    if (elapsed < -120 || elapsed > 120) recent.RemoveAt(i);
+                }
+                foreach (var p in recent)
+                    if (p.Key == key && (p.Seen & channel) == 0)
+                    {
+                        p.Seen |= channel;
+                        return false;
+                    }
+                recent.Add(new Press { Key = key, Time = time, Seen = channel });
+                return true;
+            }
         }
 
         public void Dispose()
