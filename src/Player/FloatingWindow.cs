@@ -79,6 +79,16 @@ namespace GuoGuo
             VisibleChanged += delegate { RefreshPointer(); };
         }
 
+        // Always start from the saved value so switching modes, resizing and
+        // repeated Configure calls never compound the temporary fades.
+        internal static double DisplayOpacity(double opacity, bool passthrough, bool combat)
+        {
+            double level = Math.Min(1, opacity);
+            if (passthrough) level *= .24;
+            if (combat) level *= .5;
+            return Math.Max(.07, level);
+        }
+
         public void Configure(double opacity, bool pinned, bool passthrough, bool cutout, bool jump, bool combat)
         {
             bool changed = immersive != passthrough;
@@ -87,7 +97,7 @@ namespace GuoGuo
             dodge = jump;
             TopMost = pinned;
             // WS_EX_TRANSPARENT works across processes only on a layered window.
-            Opacity = Math.Max(.07, Math.Min(immersive ? .999 : 1.0, opacity * (combat ? .5 : 1)));
+            Opacity = DisplayOpacity(opacity, immersive, combat);
             int style = GetWindowLong(Handle, Style);
             int flags = Transparent | NoActivate;
             SetWindowLong(Handle, Style, immersive ? style | flags : style & ~flags);

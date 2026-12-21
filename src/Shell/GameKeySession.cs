@@ -8,31 +8,33 @@ using Timer = System.Windows.Forms.Timer;
 namespace GuoGuo
 {
     // Only the keyboard listener needs to match an elevated game's privileges.
-    // Exchange a single toggle event. The browser and all file access remain
-    // at the launcher's original integrity level.
+    // Only two fixed notifications can reach the launcher. The browser and
+    // all file access remain at the launcher's original integrity level.
     internal sealed class GameKeySession : IDisposable
     {
         readonly Timer timer = new Timer { Interval = 25 };
-        readonly EventWaitHandle active, stop, ready, toggle;
+        readonly EventWaitHandle active, stop, ready, toggle, immersive;
         readonly Func<bool> hasPlayer;
-        readonly Action playback;
+        readonly Action<string> shortcut;
         readonly Action<bool> changed;
         readonly string prefix = @"Local\GuoGuo-" + Guid.NewGuid().ToString("N") + "-";
         readonly Stopwatch startup = new Stopwatch();
         Process child;
         bool enabled, disposed;
         internal bool Ready { get; private set; }
+        internal bool HandlesImmersive { get; private set; }
         internal string Bindings { get; private set; }
 
-        internal GameKeySession(Func<bool> hasPlayer, Action playback, Action<bool> changed)
+        internal GameKeySession(Func<bool> hasPlayer, Action<string> shortcut, Action<bool> changed)
         {
             this.hasPlayer = hasPlayer;
-            this.playback = playback;
+            this.shortcut = shortcut;
             this.changed = changed;
             active = NewEvent("active");
             stop = NewEvent("stop");
             ready = NewEvent("ready");
             toggle = NewEvent("toggle", EventResetMode.AutoReset);
+            immersive = NewEvent("immersive", EventResetMode.AutoReset);
             timer.Tick += Tick;
         }
 
@@ -43,11 +45,20 @@ namespace GuoGuo
 
         internal void Start(string bindings)
         {
-            if (String.IsNullOrEmpty(bindings)) throw new InvalidOperationException("请先设置键盘播放键");
+            if (String.IsNullOrEmpty(bindings)) throw new InvalidOperationException("请先为播放或沉浸穿透设置键盘快捷键");
             Bindings = bindings;
             var folder = AppDomain.CurrentDomain.BaseDirectory;
             var exe = Path.Combine(folder, "GuoGuo.Keys.exe");
             if (!File.Exists(exe)) throw new FileNotFoundException("缺少 GuoGuo.Keys.exe，请完整解压锅锅");
+            // Read metadata without loading privileged receiver code. Older
+            // receivers understand only the first group; keep immersive local.
+            HandlesImmersive = System.Reflection.AssemblyName.GetAssemblyName(exe).Version.Major >= 2;
+            if (!HandlesImmersive)
+            {
+                bindings = bindings.Split(':')[0];
+                if (bindings.Length == 0)
+                    throw new InvalidOperationException("该热键组件仅支持播放，请使用随锅锅提供的 GuoGuo.Keys.exe");
+            }
             using (var parent = Process.GetCurrentProcess())
             {
                 var args = parent.Id + " " + prefix.Substring(prefix.Length - 33, 32) + " " + bindings;
@@ -78,7 +89,10 @@ namespace GuoGuo
                 if (enabled) active.Set();
                 else active.Reset();
             }
-            if (toggle.WaitOne(0) && enabled && !GameWindow.ForegroundBounds().IsEmpty) playback();
+            bool play = toggle.WaitOne(0), mode = immersive.WaitOne(0);
+            if (!enabled || (!play && !mode) || GameWindow.ForegroundBounds().IsEmpty) return;
+            if (play) shortcut("toggle");
+            if (mode && !disposed) shortcut("immersive");
         }
 
         public void Dispose()
@@ -90,6 +104,7 @@ namespace GuoGuo
             stop.Dispose();
             ready.Dispose();
             toggle.Dispose();
+            immersive.Dispose();
             active.Dispose();
             if (child != null) child.Dispose();
         }
@@ -103,7 +118,7 @@ namespace GuoGuo
         {
             if (gameKeys != null) gameKeys.Dispose();
             gameKeys = null;
-            if (hotkeys != null) hotkeys.ExternalPlayback = false;
+            if (hotkeys != null) hotkeys.ExternalPlayback = hotkeys.ExternalImmersive = false;
         }
 
         void SwitchGameKeys()
@@ -111,10 +126,14 @@ namespace GuoGuo
             if (testing || hotkeys == null) return;
             if (gameKeys != null) { StopGameKeys(); State(); return; }
             gameKeys = new GameKeySession(() => player != null && !closing,
-                () => { WriteTrace("toggle game component"); Shortcut("toggle"); },
+                action => { WriteTrace(action + " game component"); Shortcut(action); },
                 online =>
                 {
-                    if (online) hotkeys.ExternalPlayback = true;
+                    if (online)
+                    {
+                        hotkeys.ExternalPlayback = true;
+                        hotkeys.ExternalImmersive = gameKeys.HandlesImmersive;
+                    }
                     else { StopGameKeys(); Notice("游戏热键组件已退出"); }
                     WriteTrace("game component ready=" + online);
                     State();
@@ -123,7 +142,7 @@ namespace GuoGuo
             catch (Win32Exception ex)
             {
                 StopGameKeys();
-                if (ex.NativeErrorCode == 1223) Notice("已取消，继续使用普通播放键");
+                if (ex.NativeErrorCode == 1223) Notice("已取消，继续使用普通快捷键");
                 else throw;
             }
             catch { StopGameKeys(); throw; }

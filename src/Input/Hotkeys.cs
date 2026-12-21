@@ -22,13 +22,21 @@ namespace GuoGuo
             get { return externalPlayback; }
             set { if (value) media.Release(); externalPlayback = value; }
         }
+        internal bool ExternalImmersive { get; set; }
         internal string PlaybackBindings
         {
             get
             {
-                return String.Join(",", chords.FindAll(c => c.Action == "toggle" && c.Key > 6)
-                    .ConvertAll(c => c.Identity.ToString()));
+                string playback = KeyboardBindings("toggle");
+                string immersive = KeyboardBindings("immersive");
+                return playback.Length + immersive.Length == 0 ? "" : playback + ":" + immersive;
             }
+        }
+
+        private string KeyboardBindings(string action)
+        {
+            return String.Join(",", chords.FindAll(c => c.Action == action && c.Key > 6)
+                .ConvertAll(c => c.Identity.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
 
         public static Dictionary<string, string> Defaults
@@ -157,8 +165,9 @@ namespace GuoGuo
             bool armed = !prime;
             prime = false;
             if (!armed || pending == null) return;
-            if (ExternalPlayback && pending.Action == "toggle" && pending.Key > 6 &&
-                !GameWindow.ForegroundBounds().IsEmpty) return;
+            bool external = pending.Action == "toggle" && ExternalPlayback ||
+                            pending.Action == "immersive" && ExternalImmersive;
+            if (external && pending.Key > 6 && !GameWindow.ForegroundBounds().IsEmpty) return;
             if (pending.Action == "toggle" && game != IntPtr.Zero && pending.Key > 6)
                 media.Poll(pending);
             else if (pending.Action == "stop" || (pending.Action == "toggle" && game != IntPtr.Zero)

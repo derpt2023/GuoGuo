@@ -11,10 +11,33 @@ namespace GuoGuo
     // Optional integration check. All profiles are temporary and game input stays disabled.
     internal static class PlaybackChecks
     {
+        internal static void CheckOpacity()
+        {
+            foreach (double value in new[] { 1d, .95, .8, .15 })
+            {
+                if (Math.Abs(PlayerForm.DisplayOpacity(value, false, true) - value * .5) > .0001 ||
+                    Math.Abs(PlayerForm.DisplayOpacity(value, true, true) - Math.Max(.07, value * .12)) > .0001 ||
+                    Math.Abs(PlayerForm.DisplayOpacity(value, true, false) - Math.Max(.07, value * .24)) > .0001 ||
+                    PlayerForm.DisplayOpacity(value, false, false) != value)
+                    throw new Exception("Immersive and combat opacity");
+            }
+        }
+
         static async Task Wait(Func<bool> predicate, int count, string operation)
         {
             for (int i=0;i<count;i++) { if(predicate()) return; await Task.Delay(100); }
             throw new TimeoutException(operation);
+        }
+
+        static async Task WaitForMode(CoreWebView2 core, bool immersive)
+        {
+            for (int i = 0; i < 30; i++)
+            {
+                string current = await core.ExecuteScriptAsync("document.documentElement.dataset.gg === 'immersive'");
+                if (current == (immersive ? "true" : "false")) return;
+                await Task.Delay(100);
+            }
+            throw new TimeoutException("Immersive mode " + immersive);
         }
 
         static async Task<string> CheckLogin(CoreWebView2 launcher)
@@ -37,6 +60,7 @@ namespace GuoGuo
 
         public static async Task Run(Launcher app, string source, string work)
         {
+            CheckOpacity();
             await Wait(()=>app.Ready, 150,"launcher");
             bool remote = source.StartsWith("https://",StringComparison.Ordinal);
             var ui = app.View.CoreWebView2;
@@ -60,6 +84,8 @@ namespace GuoGuo
             }
             if (source.StartsWith("https://live.bilibili.com/"))
             {
+                player.SetBiliOptions(true, true, true);
+                player.SetProjection(true);
                 for(int i=0; i<200 && chat==0; i++) await Task.Delay(100);
                 Console.WriteLine("Incoming messages: " + chat);
                 if (chat==0) throw new Exception("No chat received during sample");
@@ -120,11 +146,15 @@ namespace GuoGuo
                 string rate = await core.ExecuteScriptAsync("document.querySelector('video').playbackRate");
                 if(rate!="1.25") throw new Exception("Unexpected rate: " + rate);
                 Console.WriteLine("Rate " + rate);
-                await ui.ExecuteScriptAsync("document.querySelector('[data-toggle=immersive]').click()");
-                await Task.Delay(500);
-                if (await core.ExecuteScriptAsync("document.documentElement.dataset.gg")!="\"immersive\"")
-                    throw new Exception("Immersive mode");
-                Console.WriteLine("PASS immersive");
+                double original = player.Opacity;
+                const string changeMode = "document.querySelector('[data-toggle=immersive]').click()";
+                await ui.ExecuteScriptAsync(changeMode);
+                await Wait(() => Math.Abs(player.Opacity - original * .24) < .01, 30, "immersive fade");
+                await WaitForMode(core, true);
+                await ui.ExecuteScriptAsync(changeMode);
+                await Wait(() => Math.Abs(player.Opacity - original) < .01, 30, "immersive restore");
+                await WaitForMode(core, false);
+                Console.WriteLine("PASS immersive fade and restore");
                 player.Close();
                 await Task.Delay(350);
                 var item = new Store(work).Data.items.First();

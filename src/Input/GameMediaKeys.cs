@@ -12,7 +12,7 @@ namespace GuoGuo
         private const int Hotkey = 0x0312, Input = 0xff;
         private const int NoRepeat = 0x4000;
         private readonly Func<IntPtr> target;
-        private readonly Action toggle;
+        private readonly Action<int> trigger;
         private readonly HashSet<int> registered = new HashSet<int>();
         private readonly RawMediaKeys raw = new RawMediaKeys();
         private readonly Presses presses = new Presses();
@@ -27,10 +27,12 @@ namespace GuoGuo
         [DllImport("user32.dll")]
         private static extern int GetMessageTime();
 
-        internal GameMediaKeys(Func<IntPtr> target, Action toggle)
+        internal GameMediaKeys(Func<IntPtr> target, Action toggle) : this(target, id => toggle()) { }
+
+        internal GameMediaKeys(Func<IntPtr> target, Action<int> trigger)
         {
             this.target = target;
-            this.toggle = toggle;
+            this.trigger = trigger;
             CreateHandle(new CreateParams { Parent = new IntPtr(-3) }); // HWND_MESSAGE
         }
 
@@ -122,7 +124,7 @@ namespace GuoGuo
             if (target() != active) { Release(); return; }
             if (!presses.Accept(id, source, time)) { Log("duplicate " + source); return; }
             Log("toggle " + source);
-            toggle();
+            trigger(id);
         }
 
         internal enum Source { Raw = 1, Hotkey = 2, Poll = 4 }
