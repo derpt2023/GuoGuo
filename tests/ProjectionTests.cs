@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 
 namespace GuoGuo
 {
@@ -40,12 +41,13 @@ namespace GuoGuo
         static void CheckForeground(Rectangle screen, Preferences prefs)
         {
             using (var nav = new Navigator())
-            using (var radar = new Bitmap(screen.Width,screen.Height))
-            using (var composite = new Bitmap(screen.Width,screen.Height))
+            using (var chat = new Danmaku())
+            // Use the same premultiplied surface as the layered window.
+            using (var radar = new Bitmap(screen.Width,screen.Height,PixelFormat.Format32bppPArgb))
+            using (var composite = new Bitmap(screen.Width,screen.Height,PixelFormat.Format32bppPArgb))
             using (var hud = Graphics.FromImage(radar))
             using (var g = Graphics.FromImage(composite))
             {
-                var chat = new Danmaku();
                 for (int i=0; i<3; i++) chat.Enqueue(new string('M',12));
                 chat.Draw(g,screen,prefs,Rectangle.Empty,Rectangle.Empty,.6f);
                 nav.Draw(hud,screen,Rectangle.Empty,prefs,sample:IndicatorSample.Overview);
@@ -68,13 +70,92 @@ namespace GuoGuo
             }
         }
 
+        static void CheckMotion(Rectangle screen)
+        {
+            var prefs = new Preferences { chatSpeed = 50 };
+            using (var chat = new Danmaku())
+            using (var image = new Bitmap(screen.Width, screen.Height, PixelFormat.Format32bppPArgb))
+            using (var g = Graphics.FromImage(image))
+            {
+                chat.Enqueue("M");
+                double first = 0;
+                for (int frame = 0; frame <= 4; frame++)
+                {
+                    g.Clear(Color.Transparent);
+                    chat.Draw(g, screen, prefs, Rectangle.Empty, Rectangle.Empty, frame == 0 ? 2 : .005);
+                    double weighted = 0, alpha = 0;
+                    for (int y = 18; y < 56; y++)
+                    for (int x = 530; x < 590; x++)
+                    {
+                        int a = image.GetPixel(x, y).A;
+                        weighted += x * a;
+                        alpha += a;
+                    }
+                    if (frame == 0) first = weighted / alpha;
+                    Check(Math.Abs(first - weighted / alpha - frame * .25) < .05, "quarter-pixel motion " + frame);
+                }
+                prefs.chatOpacity = 10;
+                prefs.chatSize = 48;
+                g.Clear(Color.Transparent);
+                chat.Draw(g, screen, prefs, Rectangle.Empty, Rectangle.Empty, .005);
+                Check(Ink(image, new Rectangle(530, 56, 100, 28)), "rebuild active text after size change");
+                for (int y = 18; y < 84; y++)
+                for (int x = 530; x < 630; x++)
+                    Check(image.GetPixel(x,y).A < 60, "opacity invalidates cached pixels");
+                chat.Draw(g, screen, prefs, Rectangle.Empty, Rectangle.Empty, 20);
+                Check(!chat.Busy, "remove offscreen comments");
+            }
+        }
+
+        static void CheckPause(Rectangle screen)
+        {
+            var p = new Preferences { chatSpeed = 100 };
+            using (var chat = new Danmaku())
+            using (var image = new Bitmap(screen.Width, screen.Height, PixelFormat.Format32bppPArgb))
+            using (var g = Graphics.FromImage(image))
+            {
+                chat.Enqueue("暂停");
+                chat.Draw(g, screen, p, Rectangle.Empty, Rectangle.Empty, 1.005);
+                chat.Enqueue("等待");
+                chat.Paused = true;
+                chat.Enqueue("忽略");
+                using (var before = (Bitmap)image.Clone())
+                {
+                    // While stationary, the text must still react to a moving player.
+                    g.Clear(Color.Transparent);
+                    chat.Draw(g, screen, p, Rectangle.Empty, screen, 5);
+                    Check(chat.Busy && !Ink(image, screen), "paused behind player");
+                    chat.Draw(g, screen, p, Rectangle.Empty, Rectangle.Empty, 10);
+                    Check(Ink(image, new Rectangle(535,18,65,38)), "paused text still visible");
+                    for (int y = 18; y < 56; y++)
+                    for (int x = 535; x < 600; x++)
+                        Check(image.GetPixel(x,y) == before.GetPixel(x,y), "freeze at exact position");
+
+                    chat.Paused = false;
+                    g.Clear(Color.Transparent);
+                    chat.Draw(g, screen, p, Rectangle.Empty, Rectangle.Empty, .5);
+                    for (int y = 18; y < 56; y++)
+                    for (int x = 535; x < 600; x++)
+                        Check(image.GetPixel(x-50,y) == before.GetPixel(x,y), "resume by one frame only");
+                    Check(Ink(image, new Rectangle(590,56,50,38)) &&
+                        !Ink(image, new Rectangle(590,94,50,38)), "only the pre-pause queue resumes");
+                }
+                chat.Paused = true;
+                chat.Clear();
+                Check(!chat.Busy, "seek while paused");
+            }
+        }
+
         public static void Run()
         {
             CheckDistances();
             var screen = new Rectangle(0,0,640,360);
             var prefs = new Preferences { chatSpeed=320, chatSize=24 };
+            CheckMotion(screen);
+            CheckPause(screen);
             CheckForeground(screen,prefs);
-            var lines = new Danmaku();
+            using (var lines = new Danmaku())
+            using (var control = new Danmaku())
             using (var surface = new Bitmap(screen.Width,screen.Height))
             using (var g = Graphics.FromImage(surface))
             {
@@ -90,7 +171,6 @@ namespace GuoGuo
                 // Its origin at frame 9 is x=64, independent of masking.
                 var map = new Rectangle(120,20,140,140);
                 var player = new Rectangle(365,10,93,95);
-                var control = new Danmaku();
                 string message = new string('M',25);
                 lines.Enqueue(message); control.Enqueue(message);
                 using (var reference = new Bitmap(screen.Width,screen.Height))

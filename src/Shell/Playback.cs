@@ -80,6 +80,7 @@ namespace GuoGuo
             next.PlayingChanged += playing =>
             {
                 if (player != next) return;
+                chat.Paused = !playing;
                 if (playing && cues.Combat) RestoreOpacity();
             };
             next.PlaybackInterrupted += () =>

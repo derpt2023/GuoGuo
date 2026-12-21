@@ -670,7 +670,8 @@
     }
   }
 
-  for (const type of ['pause', 'seeking', 'emptied', 'ended']) {
+  // A pause keeps both the projected rows and the timed comment cursor.
+  for (const type of ['seeking', 'emptied', 'ended']) {
     document.addEventListener(type, (event) => {
       if (event.target !== video) return;
       if (type === 'seeking' || type === 'emptied') send({ kind: 'resetCues' });
@@ -681,7 +682,7 @@
       send({ kind: 'resetChat' });
     }, true);
   }
-  for (const type of ['pause', 'seeked', 'ended']) {
+  for (const type of ['pause', 'play', 'seeked', 'ended']) {
     document.addEventListener(type, (event) => {
       if (event.target === video) update();
     }, true);

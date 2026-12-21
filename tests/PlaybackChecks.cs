@@ -8,6 +8,11 @@ using Microsoft.Web.WebView2.Core;
 
 namespace GuoGuo
 {
+    internal sealed partial class Launcher
+    {
+        internal bool CommentsPaused { get { return chat.Paused; } }
+    }
+
     // Optional integration check. All profiles are temporary and game input stays disabled.
     internal static class PlaybackChecks
     {
@@ -109,11 +114,12 @@ namespace GuoGuo
                 {
                     await Wait(()=>player.Seconds >= 1,60,"subtitle playback");
                     await Task.Delay(650);
-                    if (player.Seconds > 1.55 || player.Opacity > .55 || await core.ExecuteScriptAsync("document.querySelector('video').paused") != "true")
+                    if (player.Seconds > 1.55 || player.Opacity > .55 || !app.CommentsPaused ||
+                        await core.ExecuteScriptAsync("document.querySelector('video').paused") != "true")
                         throw new Exception("Expected subtitle pause");
                     Console.WriteLine("PASS battle pause at " + player.Seconds);
                     await ui.ExecuteScriptAsync("send('command','toggle')");
-                    await Wait(()=>player.Seconds > 2.3 && player.Opacity > .9,50,"resume and restore opacity");
+                    await Wait(()=>player.Seconds > 2.3 && player.Opacity > .9 && !app.CommentsPaused,50,"resume video and comments");
                     Console.WriteLine("PASS manual resume");
                     // A short cue can disappear well before its deadline.
                     await ui.ExecuteScriptAsync("prefs.pauseKeywords = ['点亮机关']; prefs.pauseDelay = 0.8; save()");
@@ -129,7 +135,8 @@ namespace GuoGuo
                     await core.ExecuteScriptAsync("document.querySelector('video').pause()");
                     await Task.Delay(600);
                     if (player.Playing || player.Opacity < .9) throw new Exception("Pending cue survived manual pause");
-                    Console.WriteLine("PASS manual pause cancels pending cue");
+                    if (!app.CommentsPaused) throw new Exception("Comments still moving during manual pause");
+                    Console.WriteLine("PASS manual pause cancels pending cue and freezes comments");
                     var area = Screen.FromControl(player).WorkingArea;
                     if (Math.Abs(player.Left-area.Left-12)>2 || Math.Abs(player.Bottom-area.Bottom+12)>2)
                         throw new Exception("Bottom left dock");

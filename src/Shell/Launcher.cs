@@ -104,7 +104,6 @@ namespace GuoGuo
                 updates.Start();
                 cueTimer.Tick += CheckPause;
                 anim.Tick += Render;
-                anim.Interval = 95;
                 anim.Start();
                 core.Navigate(Home);
             }
@@ -190,6 +189,8 @@ namespace GuoGuo
             dialog.Dispose();
             if (player != null) player.Close();
             cueTimer.Dispose();
+            chat.Dispose();
+            previewChat.Dispose();
             navigator.Dispose();
             overlay.Dispose();
             try { store.Save(); }

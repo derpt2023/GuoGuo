@@ -145,6 +145,8 @@ namespace GuoGuo
               window.v = document.querySelector('video');
               Object.defineProperties(v,{videoWidth:{value:640}, readyState:{value:4}, duration:{value:123.5,writable:true},
                 currentTime:{value:0,writable:true}, paused:{value:false,writable:true}});
+              v.pause=()=>{v.paused=true; v.dispatchEvent(new Event('pause'))};
+              v.play=async ()=>{v.paused=false; v.dispatchEvent(new Event('play'))};
               if (location.search.startsWith('?startup')) {
                 window.attempts=0;
                 v.paused=true;
@@ -174,7 +176,7 @@ namespace GuoGuo
                     controller.Bounds = new Rectangle(0, 0, 640, 360);
                     controller.IsVisible = true;
                     var core = controller.CoreWebView2;
-                    bool cue = false, duration = false, liveDuration = false;
+                    bool cue = false, duration = false, liveDuration = false, playing = false;
                     int chats = 0, resets = 0, authors = 0;
                     string latest = "";
                     // Exercise the real origin checks without making any HTTP requests.
@@ -191,6 +193,7 @@ namespace GuoGuo
                         if (e.WebMessageAsJson.Contains("ready"))
                             core.PostWebMessageAsJson("{\"mode\":\"focus\",\"siteDanmaku\":false,\"siteSubtitles\":true,\"siteHighest\":false}");
                         if (e.WebMessageAsJson.Contains("test-cue")) cue = true;
+                        if (e.WebMessageAsJson.Contains("\"progress\"")) playing = e.WebMessageAsJson.Contains("\"playing\":true");
                         if (e.WebMessageAsJson.Contains("\"duration\":123.5")) duration = true;
                         if (duration && e.WebMessageAsJson.Contains("\"duration\":0")) liveDuration = true;
                         if (e.WebMessageAsJson.Contains("\"chat\"")) { chats++; latest = e.WebMessageAsJson; }
@@ -241,13 +244,24 @@ namespace GuoGuo
                     await core.ExecuteScriptAsync("row('discard',document.body); row('first'); row('first')");
                     for (int i=0; i<30 && chats==0; i++) await Task.Delay(100);
                     Expect(chats==1 && latest.Contains("first") && authors==1, "isolated player layer and uploader");
-                    await core.ExecuteScriptAsync("v.paused=true; v.dispatchEvent(new Event('pause')); row('paused')");
+                    const string playback = "{\"action\":\"toggle\"}";
+                    int before = chats, resetCount = resets;
+                    core.PostWebMessageAsJson(playback);
+                    await WaitFor(core, "v.paused", "pause shortcut");
+                    await core.ExecuteScriptAsync("row('paused')");
                     await Task.Delay(300);
-                    Expect(chats==1 && resets>0 && await core.ExecuteScriptAsync(projected)=="true",
-                        "pause clears projection without revealing the native layer");
-                    await core.ExecuteScriptAsync("v.paused=false; document.querySelector('input').click(); row('site-off')");
+                    Expect(!playing && chats==before && resets==resetCount && await core.ExecuteScriptAsync(projected)=="true",
+                        "pause preserves projection and ignores incoming rows");
+                    core.PostWebMessageAsJson(playback);
+                    await WaitFor(core, "!v.paused", "resume shortcut");
+                    await core.ExecuteScriptAsync("row('resumed')");
+                    for (int i=0; i<30 && chats==before; i++) await Task.Delay(100);
+                    Expect(playing && chats==before+1 && latest.Contains("resumed") && resets==resetCount,
+                        "resume keeps the projected rows and accepts new ones");
+                    before = chats;
+                    await core.ExecuteScriptAsync("document.querySelector('input').click(); row('site-off')");
                     await Task.Delay(300);
-                    Expect(chats==1 && resets>1 && await core.ExecuteScriptAsync(visibleLayer)=="true",
+                    Expect(chats==before && resets>resetCount && await core.ExecuteScriptAsync(visibleLayer)=="true",
                         "site switch stops projection and removes the override");
 
                     // Switch to a different part with a canvas-only renderer.
@@ -262,23 +276,35 @@ namespace GuoGuo
                     for (int i=0; i<50 && await core.ExecuteScriptAsync("requests")!="1"; i++) await Task.Delay(100);
                     Expect(await core.ExecuteScriptAsync("requests")=="1" && authors==1, "one request for current part");
                     Expect(await core.ExecuteScriptAsync(projected)=="true", "canvas part follows the projection setting");
-                    await core.ExecuteScriptAsync("v.currentTime=3.1");
-                    for (int i=0; i<30 && chats<2; i++) await Task.Delay(100);
-                    Expect(chats==2 && latest.Contains("timed"), "timed canvas projection");
+                    await core.ExecuteScriptAsync("v.currentTime=3.05");
+                    for (int i=0; i<30 && chats==before; i++) await Task.Delay(100);
+                    Expect(chats==before+1 && latest.Contains("timed"), "timed canvas projection");
+                    before = chats;
+                    resetCount = resets;
+                    // Pause within 100 ms of a cue so rewinding the cursor would emit it twice.
+                    await core.ExecuteScriptAsync("v.pause(); v.play()");
+                    await Task.Delay(300);
+                    Expect(chats==before && resets==resetCount, "resume does not replay a timed comment");
                     await core.ExecuteScriptAsync("v.currentTime=11; v.dispatchEvent(new Event('seeking'));");
                     await Task.Delay(350);
-                    Expect(chats==2 && resets>2, "skip missed comments when seeking");
+                    Expect(chats==before && resets>resetCount, "clear and skip missed comments when seeking");
                     await core.ExecuteScriptAsync("v.currentTime=12.1");
-                    for (int i=0; i<30 && chats<3; i++) await Task.Delay(100);
-                    Expect(chats==3 && latest.Contains("later"), "resume at seek target");
+                    for (int i=0; i<30 && chats==before; i++) await Task.Delay(100);
+                    Expect(chats==before+1 && latest.Contains("later"), "resume at seek target");
+                    before = chats;
+                    resetCount = resets;
+                    await core.ExecuteScriptAsync("v.pause(); v.dispatchEvent(new Event('ended'))");
+                    for (int i=0; i<30 && resets==resetCount; i++) await Task.Delay(100);
+                    Expect(resets>resetCount, "end of playback clears projected comments");
+                    resetCount = resets;
                     core.PostWebMessageAsJson("{\"projection\":false,\"mode\":\"page\"}");
                     await Task.Delay(350);
-                    await core.ExecuteScriptAsync("row('disabled'); v.duration=Infinity");
+                    await core.ExecuteScriptAsync("v.play(); row('disabled'); v.duration=Infinity");
                     for (int i=0; i<30 && !liveDuration; i++) await Task.Delay(100);
-                    Expect(chats==3 && resets>3, "external switch stops projection");
+                    Expect(chats==before && resets>resetCount, "external switch stops projection");
                     Expect(liveDuration && await core.ExecuteScriptAsync(visibleLayer +
                         " && document.querySelector('input').checked")=="true", "restore site settings and report live duration");
-                    Console.WriteLine("PASS uploader, duration, projected layer visibility, multi-part canvas timing and seek");
+                    Console.WriteLine("PASS uploader, duration, projected pause/resume, multi-part canvas timing, seek and end");
                     core.Navigate("https://live.bilibili.com/123/");
                     await WaitFor(core, "typeof window.mount==='function'", "live player");
                     core.PostWebMessageAsJson("{\"projection\":true}");

@@ -1,5 +1,8 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace GuoGuo
@@ -9,8 +12,8 @@ namespace GuoGuo
         Navigator navigator = new Navigator();
         readonly FrameReader reader = new FrameReader();
         readonly Danmaku chat = new Danmaku();
-        readonly Timer anim = new Timer();
-        DateTime previewUntil, bannerUntil, rendered, lastFrame, lastGameCheck;
+        readonly Timer anim = new Timer { Interval = 95 };
+        DateTime previewUntil, bannerUntil, lastGameCheck;
         bool running;
         string banner = "", frameProblem = "";
         IndicatorSample previewSample;
@@ -65,39 +68,79 @@ namespace GuoGuo
                 caption=caption + " · " + (subtitle == "" ? "等待字幕" : subtitle) });
         }
 
-        void Render(object sender, EventArgs e)
+        [DllImport("dwmapi.dll")] static extern int DwmFlush();
+
+        // Wait off the UI thread, with only one frame in flight. On very fast
+        // displays skip whole refreshes rather than racing the compositor.
+        static void WaitForFrame(long start)
         {
-            if (closing) return;
+            for (int i = 0; i < 3; i++)
+            {
+                if (DwmFlush() != 0) break;
+                if (Stopwatch.GetTimestamp() - start >= Stopwatch.Frequency / 180) return;
+            }
+            // Some remote desktops have no compositor clock.
+            System.Threading.Thread.Sleep(15);
+        }
+
+        async void Render(object sender, EventArgs e)
+        {
+            if (closing || !anim.Enabled) return;
+            long start = Stopwatch.GetTimestamp();
+            if (!RenderFrame(0)) return;
+            anim.Stop();
+            try
+            {
+                do
+                {
+                    await Task.Run(() => WaitForFrame(start));
+                    if (closing) return;
+                    long next = Stopwatch.GetTimestamp();
+                    // Don't jump across the screen after a long UI stall.
+                    double elapsed = Math.Min(.04, (next - start) / (double)Stopwatch.Frequency);
+                    start = next;
+                    if (!RenderFrame(elapsed)) break;
+                } while (!closing);
+            }
+            finally { if (!closing) anim.Start(); }
+        }
+
+        bool RenderFrame(double elapsed)
+        {
             var now = DateTime.UtcNow;
             bool demo = Previewing;
+            if (!demo && previewChat.Busy) previewChat.Clear();
             Rectangle bounds = demo && game.IsEmpty ? Screen.FromControl(this).WorkingArea : game;
             bool toast = bannerUntil > now;
             var sample = demo ? previewSample : IndicatorSample.None;
             var comments = demo ? previewChat : chat;
             bool chatting = comments.Busy && (P.danmaku || demo);
-            int ms = chatting ? 33 : 95;
-            if (anim.Interval != ms) anim.Interval = ms;
             bool talking = DialogRunning;
             if (bounds.IsEmpty || ((!navigator.Active || (!P.direction && !P.radar)) && !chatting && !demo && !toast && !talking))
             {
                 if (overlay.Visible) overlay.Clear();
-                if (!demo && bounds.IsEmpty) chat.Clear();
-                return;
+                if (!demo && bounds.IsEmpty) chat.ExpireHidden();
+                return false;
             }
-            if (!demo && GameWindow.ForegroundBounds() != bounds) { overlay.Clear(); return; }
-            if (!chatting && (now - lastFrame).TotalMilliseconds < 90) return;
-            lastFrame = now;
+            if (!demo && GameWindow.ForegroundBounds() != bounds) { overlay.Clear(); chat.ExpireHidden(); return false; }
             var screen = new Rectangle(Point.Empty, bounds.Size);
             var map = Frames.Locate(bounds.Size, P.gameMap);
             // Most of the time only the compass needs a surface. Avoid updating a
             // full-screen bitmap every frame while playing on a high-DPI display.
             var area = screen;
-            if (!demo && !toast && !talking && !chatting && !P.radar)
-                area = Rectangle.Intersect(screen, Rectangle.Inflate(map, 52, 52));
+            if (!demo && !P.radar)
+            {
+                if (chatting)
+                {
+                    area = Rectangle.Inflate(Danmaku.Band(screen, P), 0, 18);
+                    if (P.direction && navigator.Active) area = Rectangle.Union(area, Rectangle.Inflate(map, 52, 52));
+                    if (toast || talking) area = Rectangle.Union(area, new Rectangle(0, 0, screen.Width, 80));
+                    area.Intersect(screen);
+                }
+                else if (!toast && !talking) area = Rectangle.Intersect(screen, Rectangle.Inflate(map, 52, 52));
+            }
             var target = area;
             target.Offset(bounds.Location);
-            float dt = Math.Max(0, Math.Min(.2f,(float)(now - rendered).TotalSeconds));
-            rendered = now;
             try
             {
                 overlay.Present(target, g =>
@@ -111,7 +154,7 @@ namespace GuoGuo
                     }
                     // Paint the scrolling layer first. Our own indicators
                     // naturally cover only their actual pixels, not a box.
-                    if (chatting) comments.Draw(g, screen, P, map, window, dt);
+                    if (chatting) comments.Draw(g, screen, P, map, window, elapsed);
                     if (P.direction || P.radar || demo)
                     {
                         navigator.Draw(g, screen, map, P, window, sample);
@@ -135,7 +178,15 @@ namespace GuoGuo
                     }
                 });
             }
-            catch (Exception ex) { overlay.Clear(); frameProblem = "投影失败 · " + ex.Message; }
+            catch (Exception ex)
+            {
+                overlay.Clear();
+                comments.Clear();
+                frameProblem = "投影失败 · " + ex.Message;
+                return false;
+            }
+            // Frozen lines still need fresh clipping as the player or HUD moves.
+            return chatting && !comments.Paused;
         }
     }
 }
