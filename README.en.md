@@ -6,7 +6,7 @@
 
 Keep a video guide in the lower-left corner, follow its minimap arrow and pause for combat.
 
-![Preview](https://img.shields.io/badge/preview-0.2.0-00977b?style=flat-square&labelColor=203139)
+![Preview](https://img.shields.io/badge/preview-0.2.1-00977b?style=flat-square&labelColor=203139)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2384cf?style=flat-square&labelColor=203139)
 ![WebView2](https://img.shields.io/badge/player-WebView2-149583?style=flat-square&labelColor=203139)
 
@@ -22,7 +22,7 @@ Keep a video guide in the lower-left corner, follow its minimap arrow and pause 
 
 ### Watch a guide while playing
 
-- **Floating player** — Play Bilibili videos, livestreams and local files. Sign in before playing, bookmark a guide and resume later. Bilibili video comments and the highest quality available to your account are enabled by default.
+- **Floating player** — Play Bilibili videos, livestreams and local files. Sign in before playing, bookmark a guide and resume later. GuoGuo enables available Chinese subtitles, turns off scrolling video comments and selects the highest quality available to your account by default.
 - **Immersive mode** — Hide the page and window borders, pass clicks through to the game and add a cutout around the pointer. Undock the window to let it jump to the opposite corner when the pointer enters.
 - **Combat pause** — Chinese caption cues such as “暂停” or “清怪” pause playback and dim the window. Press `~` or your custom play key when ready to resume and restore opacity.
 - **Live chat overlay** — Project livestream messages around the minimap, radar and player. Adjust position, size, speed and opacity independently of Bilibili’s own video comments.
@@ -49,13 +49,15 @@ The launcher uses Simplified Chinese. Labels below match the interface.
 
 | Portable archive | Target |
 | --- | --- |
-| `GuoGuo_0.2.0_windows-x64.zip` | Recommended for most Intel and AMD PCs |
-| `GuoGuo_0.2.0_windows-x86.zip` | 32-bit Windows or compatibility needs |
-| `GuoGuo_0.2.0_windows-arm64.zip` | Windows on Arm with native .NET Framework 4.8.1, pending hardware validation |
+| `GuoGuo_0.2.1_windows-x64.zip` | Recommended for most Intel and AMD PCs |
+| `GuoGuo_0.2.1_windows-x86.zip` | 32-bit Windows or compatibility needs |
+| `GuoGuo_0.2.1_windows-arm64.zip` | Windows on Arm with native .NET Framework 4.8.1, pending hardware validation |
 
 This preview is unsigned. The build script writes the portable archives to `dist`.
 
 ## Default shortcuts
+
+**When Genshin runs as administrator**, click **快捷键 → 启用游戏热键** and verify the prompt for the bundled `GuoGuo.Keys.exe`. Only this small receiver requests elevation. Enable it again after reopening GuoGuo or changing the playback binding.
 
 | Action | Keyboard | Mouse / XInput controller |
 | --- | --- | --- |
