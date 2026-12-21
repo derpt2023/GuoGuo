@@ -21,12 +21,13 @@ namespace GuoGuo
         Uri target;
         double resume;
         double[] viewport;
-        bool editing, ready, problem, playing;
+        bool editing, ready, problem, playing, projection;
         bool siteDanmaku = false, siteHighest = true, siteSubtitles = true;
         bool ClosedOrClosing { get { return IsDisposed || Disposing; } }
 
         public event Action<string> Subtitle, Danmaku, Notice;
-        public event Action Resumed;
+        public event Action Resumed, ProjectionReset;
+        public event Action<Bitmap> AuthorAvatar;
         public double Seconds { get; private set; }
         public string Source { get; private set; }
         public string VideoTitle { get; private set; }
@@ -84,9 +85,12 @@ namespace GuoGuo
                 {
                     if (!Approved(e.Uri)) { e.Cancel = true; return; }
                     ready = problem = editing = playing = false;
+                    if (projection && ProjectionReset != null) ProjectionReset();
                     viewport = null;
                     previous = "";
                 };
+                // SourceChanged also covers history.pushState navigation without a page reload.
+                core.SourceChanged += (s,e) => ChangeAuthorPage(core.Source);
                 core.NavigationCompleted += (s,e) =>
                 {
                     // Direct media navigations can be handed to the internal player as ConnectionAborted.
@@ -107,13 +111,14 @@ namespace GuoGuo
             }
         }
 
-        // Incoming data can update playback observations only. No shell, files or input commands.
+        // Incoming observations have no shell, file or input access.
         sealed class Report
         {
             public string kind { get; set; }
             public string title { get; set; }
             public string caption { get; set; }
             public string text { get; set; }
+            public bool enabled { get; set; }
             public double seconds { get; set; }
             public double speed { get; set; }
             public double[] viewport { get; set; }
@@ -134,7 +139,7 @@ namespace GuoGuo
             {
                 case "ready":
                     ready = true;
-                    Post(new { mode = Mode, resume, siteDanmaku, siteHighest, siteSubtitles });
+                    Post(new { mode = Mode, resume, siteDanmaku, siteHighest, siteSubtitles, projection });
                     break;
                 case "editing":
                     editing = data.editing;
@@ -145,8 +150,16 @@ namespace GuoGuo
                 case "mutedStart":
                     Alert("已静音播放，点「有声」打开声音");
                     break;
+                case "author":
+                    if (AuthorAvatar != null && authorPage != null && AuthorPage(e.Source) == authorPage)
+                        LoadAuthor(data.text);
+                    break;
+                case "resetChat":
+                    if (projection && ProjectionReset != null) ProjectionReset();
+                    break;
                 case "chat":
-                    if (Danmaku != null && !String.IsNullOrWhiteSpace(data.text) && data.text.Length <= 250)
+                    if (projection && data.playing && data.enabled && authorPage != null && AuthorPage(e.Source) == authorPage &&
+                        Danmaku != null && !String.IsNullOrWhiteSpace(data.text) && data.text.Length <= 250)
                         Danmaku(data.text);
                     break;
                 case "progress":
@@ -195,6 +208,14 @@ namespace GuoGuo
             siteHighest = highest;
             siteSubtitles = subtitles;
             Post(new { siteDanmaku, siteHighest, siteSubtitles });
+        }
+
+        public void SetProjection(bool enabled)
+        {
+            if (projection == enabled) return;
+            projection = enabled;
+            if (!enabled && ProjectionReset != null) ProjectionReset();
+            Post(new { projection });
         }
 
         public void Command(string action)

@@ -61,6 +61,39 @@
     const score = (v) => (v.paused ? 0 : 1e7) + (v.closest(player) ? 1e6 : 0) + v.clientWidth * v.clientHeight;
     video = all.sort((a, b) => score(b) - score(a))[0] || null;
     fit();
+    reportAuthor();
+  }
+
+  const videoSite = /^(www\.)?bilibili\.com$/.test(location.hostname);
+  const videoId = () => videoSite && location.pathname.match(/^\/video\/(BV[\da-zA-Z]{10}|av\d+)\/?$/)?.[1];
+  const room = () => live && /^\/\d+\/?$/.test(location.pathname);
+
+  // Restrict public metadata to the current video (the site may navigate
+  // without replacing the document). Never inspect the viewer's profile.
+  function videoData() {
+    const data = window.__INITIAL_STATE__?.videoData;
+    const id = videoId();
+    return data && id && (data.bvid === id || 'av' + data.aid === id) ? data : null;
+  }
+
+  let lastFace = '', lastPage;
+  function reportAuthor() {
+    const page = location.pathname.replace(/\/$/, '');
+    const data = videoData();
+    let face;
+    if (room()) {
+      const avatar = document.querySelector('.header-left .live-profile .avatar .blive-avatar-face');
+      face = avatar?.style.backgroundImage.match(/^url\(["']?([^"')]+)["']?\)$/)?.[1];
+    } else if (videoId()) {
+      face = data?.owner?.face ||
+        document.querySelector('.up-info-container .up-avatar img.bili-avatar-face')?.src;
+    }
+    const key = face?.match(/^(?:https:)?\/\/i[012]\.hdslb\.com\/bfs\/face\/([a-f0-9]{40}\.(?:jpg|jpeg|png|webp|gif))(?:@[\w_!.-]+)?$/)?.[1];
+    // SPA navigation can retain the old avatar until the new uploader mounts.
+    if (!key || (key === lastFace && (lastPage === page || !data))) return;
+    lastFace = key;
+    lastPage = page;
+    send({ kind: 'author', text: key });
   }
 
   // Deliberately use only the video pixels (no controls, captions or danmaku).
@@ -103,6 +136,10 @@
   function currentPart() {
     const query = new URLSearchParams(location.search);
     return location.pathname + ':' + (query.get('p') || '1') + ':' + (query.get('cid') || '');
+  }
+
+  function videoSwitch(box) {
+    return box?.querySelector('.bpx-player-dm-switch input[type=checkbox], .bui-danmaku-switch-input');
   }
 
   function configurePlayback(danmaku, highest, subtitles) {
@@ -176,7 +213,7 @@
 
   function applyVideoPreferences() {
     const box = video.closest('.bpx-player-container, .bilibili-player') || document;
-    const dm = box.querySelector('.bpx-player-dm-switch input[type=checkbox], .bui-danmaku-switch-input');
+    const dm = videoSwitch(box);
     if (pending.dm && dm && !dm.disabled) {
       pending.dm = false;
       if (dm.checked !== preferences.danmaku) dm.click();
@@ -192,21 +229,30 @@
     }
   }
 
+  // Live unmounts its controls while idle. Cache the last observed label,
+  // invalidating it immediately on a control click or room change.
+  const show = (el, type) => el?.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+  let liveEnabled, liveControl, nextProbe = 0;
+  function liveSwitch(controls, probe) {
+    const toggles = controls.querySelectorAll('.right-area .tip-wrap');
+    if (probe) for (const node of toggles) show(node, 'mouseenter');
+    const control = [...toggles].find((node) => /^(开启|打开|关闭)弹幕$/.test(trim(node.querySelector('.tip')?.textContent)));
+    if (!control) return;
+    liveControl = control;
+    liveEnabled = trim(control.querySelector('.tip').textContent) === '关闭弹幕';
+    if (probe) for (const node of toggles) show(node, 'mouseleave');
+    return control;
+  }
+
   function applyLivePreferences() {
-    // Live mounts controls and text labels on hover. Never guess icon order.
-    const show = (el, type) => el?.dispatchEvent(new MouseEvent(type, { bubbles: true }));
     show(video, 'mousemove');
     const controls = video.closest('.live-player-mounter')?.querySelector('.live-web-player-controller');
     if (!controls) return;
     if (pending.dm) {
-      const toggles = controls.querySelectorAll('.right-area .tip-wrap');
-      for (const node of toggles) show(node, 'mouseenter');
-      const control = [...toggles].find((node) => /^(开启|打开|关闭)弹幕$/.test(trim(node.querySelector('.tip')?.textContent)));
+      const control = liveSwitch(controls, true);
       if (control) {
-        const enabled = trim(control.querySelector('.tip').textContent) === '关闭弹幕';
-        if (enabled !== preferences.danmaku) control.querySelector('.icon')?.click();
+        if (liveEnabled !== preferences.danmaku) control.querySelector('.icon')?.click();
         pending.dm = false;
-        for (const node of toggles) show(node, 'mouseleave');
       }
     }
     if (pending.quality) {
@@ -309,9 +355,11 @@
       send(info);
       lastStatus = status;
     }
+    syncChat();
   }
 
   bridge.addEventListener('message', ({ data }) => {
+    if (typeof data.projection === 'boolean') projection = data.projection;
     if (data.mode) {
       mode = data.mode;
       if (data.resume > 0 && !started) resume = data.resume;
@@ -320,7 +368,7 @@
     if (!local && typeof data.siteDanmaku === 'boolean') {
       configurePlayback(data.siteDanmaku, data.siteHighest, data.siteSubtitles);
     }
-    if (!video) return;
+    if (!video) { stopChat(); return; }
     if (data.action) transportRevision++;
     switch (data.action) {
       case 'toggle':
@@ -352,50 +400,184 @@
     update();
   });
 
-  function watchChat() {
-    const rows =
-      '.chat-item.danmaku-item,.chat-item[data-danmaku],.danmaku-item[data-danmaku],.chat-items [data-danmaku],.web-player-danmaku .bili-danmaku-x-dm';
-    const seen = new WeakMap();
-    let lastChat = -Infinity;
-    const read = (node) => {
-      const onScreen = node.matches('.bili-danmaku-x-dm');
-      // The list and the player can both show the same comment. Use the
-      // on-screen copy only if the chat list has been silent for a while.
-      if (onScreen && performance.now() - lastChat < 10000) return;
-      const value = trim(
-        node.getAttribute('data-danmaku') ||
-          (onScreen
-            ? node.textContent
-            : node.querySelector(
-                '.danmaku-item-right, .danmaku-item-text, .danmaku-content, .chat-item-danmaku'
-              )?.textContent)
-      );
-      if (!value || seen.get(node) === value) return;
-      seen.set(node, value);
-      if (!onScreen) lastChat = performance.now();
-      send({ kind: 'chat', text: value });
-    };
-    const observer = new MutationObserver((records) => {
-      for (const record of records)
-        for (const node of record.type === 'childList' ? record.addedNodes : [record.target]) {
-          const row = (node.nodeType === 1 ? node : node.parentElement)?.closest(rows);
-          if (row) read(row);
-          else if (node.nodeType === 1) node.querySelectorAll(rows).forEach(read);
-        }
-    });
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-      attributeFilter: ['data-danmaku'],
-    });
+  // Observe only the player's own danmaku layer. It already applies timing,
+  // speed, density and moderation. Never read comments, nicknames or captions.
+  let projection = false, chat = null;
+  function siteEnabled(box) {
+    if (pending?.dm || !box?.isConnected) return false;
+    if (!live) {
+      const dm = videoSwitch(box);
+      return dm?.checked === true && !dm.disabled;
+    }
+    const controls = box.querySelector('.live-web-player-controller');
+    const probe = liveEnabled === undefined && performance.now() >= nextProbe;
+    if (probe) {
+      show(video, 'mousemove');
+      nextProbe = performance.now() + 500;
+    }
+    if (controls) liveSwitch(controls, probe);
+    return liveEnabled === true;
   }
+
+  function enabled(session) {
+    return projection && session === chat && session.part === currentPart() &&
+      session.video === video && video?.isConnected && siteEnabled(session.box);
+  }
+
+  function active(session) {
+    return enabled(session) && !video.paused && !video.seeking && !video.ended && video.readyState >= 2;
+  }
+
+  function stopChat() {
+    if (!chat) return;
+    chat.observer.disconnect();
+    chat.request?.abort();
+    chat = null;
+    send({ kind: 'resetChat' });
+  }
+
+  function project(session, text) {
+    const now = performance.now();
+    if (!text) return;
+    // A busy room can recycle DOM rows or show the same message on two layers.
+    if (now - session.window >= 1000) { session.recent.clear(); session.window = now; }
+    if (session.recent.size >= 16 || session.recent.has(text)) return;
+    session.recent.add(text);
+    send({ kind: 'chat', playing: true, enabled: true, text });
+  }
+
+  function observeChat(session) {
+    const seen = new WeakMap();
+    const selector = '.bili-danmaku-x-dm, .chat-item[data-danmaku]';
+    const read = (row) => {
+      const screen = session.layer?.contains(row) && row.matches('.bili-danmaku-x-dm');
+      const item = session.list?.contains(row) && row.matches('.chat-item');
+      if (!screen && !item) return;
+      const value = trim(screen ? row.textContent : row.getAttribute('data-danmaku'));
+      if (!value || seen.get(row) === value) return;
+      if (screen && !session.rendered) {
+        session.rendered = true;
+        session.request?.abort();
+        session.cues = null;
+      }
+      seen.set(row, value);
+      project(session, value);
+    };
+    session.observer = new MutationObserver((records) => {
+      if (!active(session)) return;
+      for (const record of records) {
+        for (const node of record.type === 'childList' ? record.addedNodes : [record.target]) {
+          const row = (node.nodeType === 1 ? node : node.parentElement)?.closest(selector);
+          if (row) read(row);
+          else if (node.nodeType === 1) node.querySelectorAll(selector).forEach(read);
+        }
+      }
+    });
+    for (const root of [session.layer, session.list]) if (root)
+      session.observer.observe(root, {
+        childList: true, subtree: true, characterData: true, attributeFilter: ['data-danmaku'],
+      });
+  }
+
+  // A canvas renderer exposes no individual rows. Use only public, anonymous
+  // timed comments for the exact part, never the viewer's account or tokens.
+  let nextXml = 0;
+  async function loadCanvasChat(session) {
+    const query = new URLSearchParams(location.search);
+    const p = Number(query.get('p') || 1);
+    const pages = videoData()?.pages;
+    const cid = pages?.find((page) => query.has('p') || !query.has('cid') ?
+      page.page === p : page.cid === Number(query.get('cid')))?.cid;
+    if (!Number.isSafeInteger(cid) || cid <= 0 || performance.now() < nextXml) return;
+    nextXml = performance.now() + 3000;
+    session.request = new AbortController();
+    const timeout = setTimeout(() => session.request.abort(), 5000);
+    try {
+      const response = await fetch('https://api.bilibili.com/x/v1/dm/list.so?oid=' + cid, {
+        credentials: 'omit', redirect: 'error', signal: session.request.signal,
+      });
+      if (!response.ok || !/^(text|application)\/xml\b/i.test(response.headers.get('content-type'))) return;
+      const reader = response.body.getReader(), decoder = new TextDecoder();
+      let count = 0, xml = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        count += value.length;
+        if (count > 2 * 1024 * 1024 || !enabled(session)) { session.request.abort(); return; }
+        xml += decoder.decode(value, { stream: true });
+      }
+      if (!enabled(session) || session.rendered || /<!DOCTYPE/i.test(xml)) return;
+      const doc = new DOMParser().parseFromString(xml + decoder.decode(), 'application/xml');
+      if (doc.documentElement.nodeName !== 'i' || doc.querySelector('parsererror')) return;
+      const cues = [];
+      for (const row of doc.querySelectorAll('i > d[p]')) {
+        const [at, type] = row.getAttribute('p').split(',', 2).map(Number);
+        if (Number.isFinite(at) && at >= 0 && type >= 1 && type <= 6)
+          cues.push({ at, text: trim(row.textContent) });
+        if (cues.length >= 10000) break;
+      }
+      session.cues = cues.sort((a, b) => a.at - b.at);
+      session.index = 0;
+      session.since = video.currentTime - .35;
+    } catch { /* Unavailable public list: keep watching the native layer. */ }
+    finally { clearTimeout(timeout); }
+  }
+
+  function syncChat() {
+    if (!projection || !video || !(videoId() || room())) return stopChat();
+    const box = video.closest(live ? '.live-player-mounter' : '.bpx-player-container,.bilibili-player');
+    const part = currentPart();
+    if (chat && chat.part !== part) liveEnabled = undefined;
+    if (!siteEnabled(box)) return stopChat();
+    const layer = box.querySelector(live ? '.web-player-danmaku' :
+      '.bpx-player-render-dm-wrap,.bpx-player-row-dm-wrap,.bpx-player-dm-wrap');
+    const list = live && (!layer || layer.querySelector('canvas')) ?
+      document.querySelector('.chat-history-panel .chat-items') : null;
+    if (chat && (chat.video !== video || chat.part !== part || chat.layer !== layer || chat.list !== list))
+      stopChat();
+    if (!layer && !list) return;
+    if (!chat) {
+      chat = { box, layer, list, part, video, recent: new Set(), window: performance.now() };
+      observeChat(chat);
+    }
+    if (!active(chat)) return;
+    if (!live && !chat.rendered && !chat.request && layer.querySelector('canvas'))
+      loadCanvasChat(chat);
+    if (chat.cues) {
+      const time = video.currentTime;
+      while (chat.index < chat.cues.length && chat.cues[chat.index].at <= time) {
+        const cue = chat.cues[chat.index++];
+        if (cue.at > chat.since && time - cue.at < 1) project(chat, cue.text);
+      }
+      chat.since = time;
+    }
+  }
+
+  for (const type of ['pause', 'seeking', 'emptied', 'ended']) {
+    document.addEventListener(type, (event) => {
+      if (event.target !== video || !chat) return;
+      chat.recent.clear();
+      chat.index = 0;
+      chat.since = video.currentTime - .1;
+      send({ kind: 'resetChat' });
+    }, true);
+  }
+
+  document.addEventListener('change', (event) => {
+    if (chat && event.target === videoSwitch(chat.box) && !event.target.checked) stopChat();
+  }, true);
+  if (live) document.addEventListener('click', (event) => {
+    const toggle = event.target.closest?.('.live-web-player-controller .right-area .tip-wrap');
+    if (!toggle || (toggle !== liveControl && liveControl?.isConnected)) return;
+    liveEnabled = undefined;
+    nextProbe = performance.now() + 180;
+    stopChat();
+  }, true);
 
   document.addEventListener(
     'DOMContentLoaded',
     () => {
       send({ kind: 'ready' });
-      if (live && document.body) watchChat();
       document.addEventListener('focusin', () => send({ kind: 'editing', editing: editing() }));
       document.addEventListener('focusout', () => send({ kind: 'editing', editing: false }));
       setInterval(update, 220);

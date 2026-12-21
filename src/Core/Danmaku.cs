@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
@@ -14,18 +15,22 @@ namespace GuoGuo
             public string Text;
             public float X, Width;
             public int Y;
+            public long Queued;
         }
 
-        readonly Queue<string> queue = new Queue<string>();
+        readonly Stopwatch clock = Stopwatch.StartNew();
+        readonly Queue<Line> queue = new Queue<Line>();
         readonly List<Line> active = new List<Line>();
+        int lane;
         public bool Busy { get { return active.Count > 0 || queue.Count > 0; } }
-        public void Clear() { active.Clear(); queue.Clear(); }
+        public void Clear() { active.Clear(); queue.Clear(); lane = 0; }
         public void Enqueue(string message)
         {
             if (String.IsNullOrWhiteSpace(message)) return;
             if (queue.Count >= 50) queue.Dequeue();
             var s = new StringInfo(message.Trim().Replace("\n", " ").Replace("\r", ""));
-            queue.Enqueue(s.LengthInTextElements > 56 ? s.SubstringByTextElements(0, 56) : s.String);
+            queue.Enqueue(new Line { Text = s.LengthInTextElements > 56 ? s.SubstringByTextElements(0, 56) : s.String,
+                Queued = clock.ElapsedMilliseconds });
         }
 
         internal static int FindLane(Rectangle band, Rectangle text, IEnumerable<Rectangle> avoid)
@@ -53,12 +58,20 @@ namespace GuoGuo
             using (var brush = new SolidBrush(Color.FromArgb(p.chatOpacity * 255 / 100, Color.White)))
             {
                 active.RemoveAll(line => line.X + line.Width < 0);
-                if (queue.Count > 0 && active.Count < 42)
+                // Do not wait for the first lane to empty while others are free.
+                // Drop stale bursts instead of replaying them out of sync.
+                int rows = Math.Max(1, limit / height);
+                while (queue.Count > 0 && clock.ElapsedMilliseconds - queue.Peek().Queued > 1200) queue.Dequeue();
+                for (int n = 0; n < rows && queue.Count > 0 && active.Count < 42; n++)
                 {
-                    string text = queue.Peek();
-                    float width = g.MeasureString(text, font).Width;
-                    if (!active.Any(s => s.X + s.Width > screen.Width - 36 && s.Y < band.Top + height))
-                        active.Add(new Line { Text = queue.Dequeue(), Width = width, X = screen.Width, Y = band.Top });
+                    int y = band.Top + lane % rows * height;
+                    lane = (lane + 1) % rows;
+                    if (active.Any(s => s.X + s.Width > screen.Width - 36 && Math.Abs(s.Y - y) < height)) continue;
+                    var line = queue.Dequeue();
+                    line.X = screen.Width;
+                    line.Y = y;
+                    line.Width = g.MeasureString(line.Text, font).Width;
+                    active.Add(line);
                 }
 
                 foreach (var line in active)

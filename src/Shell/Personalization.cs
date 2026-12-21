@@ -47,8 +47,20 @@ namespace GuoGuo
             }
         }
 
+        // Keep the author's image for this player only. Seeking recreates the
+        // navigator, while the fallback chosen by the user stays in the library.
+        Bitmap authorAvatar;
+        void SetAuthorAvatar(Bitmap image)
+        {
+            var previous = authorAvatar;
+            authorAvatar = image == null ? null : new Bitmap(image, 96, 96);
+            if (previous != null) previous.Dispose();
+            if (!closing && player != null) LoadAvatar();
+        }
+
         void LoadAvatar()
         {
+            if (authorAvatar != null) { navigator.SetAvatar(authorAvatar); return; }
             if (Data.avatar == null) { navigator.SetAvatar(null); return; }
             try
             {
@@ -77,9 +89,9 @@ namespace GuoGuo
                     }
                     square.Save(buffer, ImageFormat.Png);
                     Data.avatar = Convert.ToBase64String(buffer.ToArray());
-                    navigator.SetAvatar(square);
+                    LoadAvatar();
                 }
-                Save(); State(); Notice("已更新雷达头像");
+                Save(); State(); Notice("已更新备用头像");
             }
         }
     }

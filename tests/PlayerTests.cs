@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -21,6 +22,18 @@ namespace GuoGuo
                 "https://www.bilibili.com:9443/", "https://passport.bilibili.com@elsewhere.invalid/",
                 "https://elsewhere.invalid@passport.bilibili.com/", "file:///C:/tmp/signin.html" })
                 Expect(!BiliLoginForm.IsOfficial(fake), "unsafe account page " + fake);
+            Expect(PlayerForm.IsMediaPage("https://www.bilibili.com/video/BV1CMHQzsEJV/?p=4") &&
+                PlayerForm.IsMediaPage("https://live.bilibili.com/24393"), "public Bilibili players");
+            foreach (var fake in new[] { "https://www.bilibili.com/", "https://space.bilibili.com/24393",
+                "https://live.bilibili.com.invalid/24393", "https://example.org@live.bilibili.com/24393",
+                "http://www.bilibili.com/video/av123/", "file:///C:/video/av123" })
+                Expect(!PlayerForm.IsMediaPage(fake), "unrelated player origin " + fake);
+            string face = new string('a', 40) + ".jpg";
+            Expect(PlayerForm.FaceUrl(face) == "https://i0.hdslb.com/bfs/face/" + face + "@128w_128h_1c.jpg",
+                "bounded uploader CDN thumbnail");
+            foreach (var fake in new[] { null, "https://example.org/" + face, "../" + face, face + "\n",
+                face + "?x", face + "#", face + "@128w.jpg", new string('b', 40) + ".svg" })
+                Expect(PlayerForm.FaceUrl(fake) == null, "untrusted face key " + fake);
             using (var image = new Bitmap(64,48))
             using (var stream = new MemoryStream())
             {
@@ -63,6 +76,7 @@ namespace GuoGuo
             const string markup = @"<!doctype html><div class='bpx-player-container'>
               <video></video>
               <input class='bui-danmaku-switch-input' type='checkbox' checked>
+              <div id='layer' class='bpx-player-render-dm-wrap'></div>
               <div class='bpx-player-ctrl-subtitle'>
                 <div id='gate' class='bpx-player-ctrl-subtitle-language-unlogin'>登录可享</div>
                 <div class='bpx-player-ctrl-subtitle-language'><div class='bpx-player-ctrl-subtitle-major-inner'>
@@ -75,7 +89,16 @@ namespace GuoGuo
               <div id='caption' class='bili-subtitle-x-subtitle-panel-major-group'></div>
             </div>
             <script>
-              Object.defineProperty(document.querySelector('video'),'videoWidth',{value:640});
+              window.__INITIAL_STATE__ = {videoData:{bvid:'BV0000000000',
+                owner:{face:'https://i0.hdslb.com/bfs/face/'+'a'.repeat(40)+'.jpg'},
+                pages:[{page:1,cid:111},{page:2,cid:222}]}};
+              window.v = document.querySelector('video');
+              Object.defineProperties(v,{videoWidth:{value:640}, readyState:{value:4},
+                currentTime:{value:0,writable:true}, paused:{value:false,writable:true}});
+              window.row = (text,target=layer) => {
+                const el=document.createElement('div'); el.className='bili-danmaku-x-dm';
+                el.textContent=text; target.append(el);
+              };
               window.picks = [];
               document.addEventListener('click', e => {
                 if (!e.target.dataset.lan) return;
@@ -92,16 +115,29 @@ namespace GuoGuo
                     controller.IsVisible = true;
                     var core = controller.CoreWebView2;
                     bool cue = false;
+                    int chats = 0, resets = 0, authors = 0;
+                    string latest = "";
+                    // Exercise the real origin checks without making any HTTP requests.
+                    core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+                    core.WebResourceRequested += (s,e) => {
+                        if (e.ResourceContext == CoreWebView2WebResourceContext.Document)
+                            e.Response = environment.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(markup)),
+                                200, "OK", "Content-Type: text/html; charset=utf-8");
+                        else e.Response = environment.CreateWebResourceResponse(null, 404, "Unavailable", "");
+                    };
                     core.WebMessageReceived += (s, e) =>
                     {
                         if (e.WebMessageAsJson.Contains("ready"))
                             core.PostWebMessageAsJson("{\"mode\":\"focus\",\"siteDanmaku\":false,\"siteSubtitles\":true,\"siteHighest\":false}");
                         if (e.WebMessageAsJson.Contains("test-cue")) cue = true;
+                        if (e.WebMessageAsJson.Contains("\"chat\"")) { chats++; latest = e.WebMessageAsJson; }
+                        if (e.WebMessageAsJson.Contains("\"resetChat\"")) resets++;
+                        if (e.WebMessageAsJson.Contains("\"author\"") && e.WebMessageAsJson.Contains(new string('a',40))) authors++;
                     };
                     using (var reader = new StreamReader(Assembly.GetExecutingAssembly()
                         .GetManifestResourceStream("GuoGuo.Player.bridge.js")))
                         await core.AddScriptToExecuteOnDocumentCreatedAsync(reader.ReadToEnd());
-                    core.NavigateToString(markup);
+                    core.Navigate("https://www.bilibili.com/video/BV0000000000/");
                     string check = "document.querySelector('input')?.checked === false";
                     for (int i=0; i<60 && await core.ExecuteScriptAsync(check)!="true"; i++) await Task.Delay(100);
                     Expect(await core.ExecuteScriptAsync(check)=="true", "danmaku default");
@@ -114,6 +150,45 @@ namespace GuoGuo
                     await Task.Delay(1300);
                     Expect(await core.ExecuteScriptAsync("picks.length")=="1", "leave manual subtitle changes alone");
                     Console.WriteLine("PASS WebView2 Chinese tracks and danmaku defaults");
+                    await core.ExecuteScriptAsync("row('external-off')");
+                    core.PostWebMessageAsJson("{\"projection\":true,\"mode\":\"immersive\"}");
+                    await Task.Delay(350);
+                    await core.ExecuteScriptAsync("row('discard',document.body); row('first'); row('first')");
+                    for (int i=0; i<30 && chats==0; i++) await Task.Delay(100);
+                    Expect(chats==1 && latest.Contains("first") && authors==1, "isolated player layer and uploader");
+                    await core.ExecuteScriptAsync("v.paused=true; v.dispatchEvent(new Event('pause')); row('paused')");
+                    await Task.Delay(300);
+                    Expect(chats==1 && resets>0, "pause clears projection");
+                    await core.ExecuteScriptAsync("v.paused=false; document.querySelector('input').click(); row('site-off')");
+                    await Task.Delay(300);
+                    Expect(chats==1 && resets>1, "site switch stops projection");
+
+                    // Switch to a different part with a canvas-only renderer.
+                    await core.ExecuteScriptAsync(@"history.pushState({},'', '?p=2');
+                      layer.replaceChildren(document.createElement('canvas')); window.requests=0;
+                      window.fetch=async (url,options)=>{
+                        requests++;
+                        if (!url.endsWith('oid=222') || options.credentials!=='omit') throw Error();
+                        return new Response('<i><d p=""3,1"">timed</d><d p=""4,1"">skipped</d><d p=""12,1"">later</d></i>',
+                          {headers:{'content-type':'text/xml'}});
+                      }");
+                    for (int i=0; i<50 && await core.ExecuteScriptAsync("requests")!="1"; i++) await Task.Delay(100);
+                    Expect(await core.ExecuteScriptAsync("requests")=="1" && authors==1, "one request for current part");
+                    await core.ExecuteScriptAsync("v.currentTime=3.1");
+                    for (int i=0; i<30 && chats<2; i++) await Task.Delay(100);
+                    Expect(chats==2 && latest.Contains("timed"), "timed canvas projection");
+                    await core.ExecuteScriptAsync("v.currentTime=11; v.dispatchEvent(new Event('seeking'));");
+                    await Task.Delay(350);
+                    Expect(chats==2 && resets>2, "skip missed comments when seeking");
+                    await core.ExecuteScriptAsync("v.currentTime=12.1");
+                    for (int i=0; i<30 && chats<3; i++) await Task.Delay(100);
+                    Expect(chats==3 && latest.Contains("later"), "resume at seek target");
+                    core.PostWebMessageAsJson("{\"projection\":false}");
+                    await Task.Delay(350);
+                    await core.ExecuteScriptAsync("row('disabled')");
+                    await Task.Delay(300);
+                    Expect(chats==3 && resets>3, "external switch stops projection");
+                    Console.WriteLine("PASS uploader, gated danmaku, multi-part canvas timing and seek");
                 }
                 finally { controller.Close(); }
             }

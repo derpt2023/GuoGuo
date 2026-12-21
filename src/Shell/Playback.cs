@@ -87,6 +87,8 @@ namespace GuoGuo
             next.Resumed += () => { if (player == next && cues.Combat) RestoreOpacity(); };
             next.SetBiliOptions(P.biliDanmaku, P.highest, P.biliSubtitles);
             next.Subtitle += text => { if (player == next) Cue(text, true); };
+            next.AuthorAvatar += image => { if (player == next) SetAuthorAvatar(image); };
+            next.ProjectionReset += () => { if (player == next) chat.Clear(); };
             next.Danmaku += text => { if (player == next && P.danmaku && !GameWindow.ForegroundBounds().IsEmpty) chat.Enqueue(text); };
             next.Notice += text => { if (player == next) Notice(text); };
             next.FormClosing += delegate
@@ -96,6 +98,7 @@ namespace GuoGuo
                 current = null;
                 generation++;
                 player = null;
+                SetAuthorAvatar(null);
                 ResetSession();
                 Save(); State();
             };
@@ -142,6 +145,7 @@ namespace GuoGuo
             faded = P.fade && cues.Combat;
             if (player == null) return;
             player.SetBiliOptions(P.biliDanmaku, P.highest, P.biliSubtitles);
+            player.SetProjection(P.danmaku);
             player.Configure(P.opacity / 100d, P.pinned, P.immersive, P.hole, P.dodge && !P.dock, faded);
             player.AnchorTo(P.dock, game);
         }
