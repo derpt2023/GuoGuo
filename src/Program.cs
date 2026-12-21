@@ -11,16 +11,17 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyTitle("锅锅")]
 [assembly: AssemblyProduct("GuoGuo")]
 [assembly: AssemblyDescription("视频跑图助手")]
-[assembly: AssemblyVersion("0.2.3.0")]
-[assembly: AssemblyFileVersion("0.2.3.0")]
+[assembly: AssemblyVersion("0.2.4.0")]
+[assembly: AssemblyFileVersion("0.2.4.0")]
 
 namespace GuoGuo
 {
     internal static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            UpdateSession.CleanPrevious(args);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             bool first;

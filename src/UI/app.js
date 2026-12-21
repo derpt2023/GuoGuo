@@ -396,8 +396,29 @@ function keys() {
     '<div class="note">小窗弹幕键切换当前 B 站视频或直播的弹幕，不更改投射或默认偏好。多组按键用逗号分隔。支持 Ctrl、Shift、Alt 组合键、鼠标侧键 X1 / X2 及 Pad:LB+A 等 XInput 手柄组合。留空可禁用单项，请保留紧急停止。建议避开游戏常用键。</div>'
   );
 }
+function updatePanel() {
+  const { version, arch, latest, status, busy, canCancel } = data.update;
+  const buttons = busy ? (canCancel ? btn('cancelUpdate', '取消') : '') :
+    btn('checkUpdate', '检查更新', '', latest ? 'secondary' : 'primary') +
+    (latest ? btn('installUpdate', '下载并更新', 'download', 'primary') : '');
+  return row('锅锅 v' + esc(version) + ' · ' + esc(arch),
+    '<span role="status">' + esc(status || '检查适用于本机的最新版本。') + '</span>', buttons);
+}
+function showUpdate() {
+  const state = data.update;
+  $('#version').textContent = 'v' + state.version;
+  $('#arch').textContent = state.arch;
+  const link = $('[data-page="settings"]');
+  link.classList.toggle('has-update', !!state.latest);
+  link.title = state.latest ? '可更新至 v' + state.latest : '';
+  if ($('#update-panel')) $('#update-panel').innerHTML = updatePanel();
+}
 function settings() {
   return (
+    block('软件更新',
+      '<div id="update-panel">' + updatePanel() + '</div>' +
+      option('autoUpdate', '启动时自动检查更新', '仅检查 GitHub 正式版。得到你的确认后才会下载安装。'),
+      btn('releasePage', '发行说明', '', 'text')) +
     block(
       'B 站播放',
       row('B 站账号', '在官方网页完成登录，攻略浮窗会沿用该登录状态。', login()) +
@@ -436,7 +457,7 @@ function settings() {
     block(
       '关于锅锅',
       row(
-        '锅锅 GuoGuo · 0.2.3',
+        '锅锅 GuoGuo',
         'Windows 桌面跑图助手，视频通过系统 WebView2 播放。',
         btn('page', '使用指南', 'help', 'secondary', 'help')
       )
@@ -641,6 +662,11 @@ window.chrome.webview.addEventListener('message', ({ data: msg }) => {
     prefs = data.prefs;
     if (msg.clear) draft = '';
     draw();
+    showUpdate();
+  }
+  if (msg.type === 'softwareUpdate' && data) {
+    data.update = msg.update;
+    showUpdate();
   }
   if (msg.type === 'live') {
     live = msg;

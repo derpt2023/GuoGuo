@@ -22,7 +22,11 @@ namespace GuoGuo
                 switch (action)
                 {
                     case "ready":
-                        Ready = true; State(); Notice(store.Warning); break;
+                        Ready = true; State(); Notice(store.Warning); await StartupCheck(); break;
+                    case "checkUpdate": await CheckUpdate(false); break;
+                    case "installUpdate": await CheckUpdate(true); break;
+                    case "cancelUpdate": if (updateRequest!=null && !preparingUpdate) updateRequest.Cancel(); break;
+                    case "releasePage": ReleasePage(); break;
                     case "close": Close(); break;
                     case "min": WindowState = FormWindowState.Minimized; break;
                     case "max": ToggleMax(); break;

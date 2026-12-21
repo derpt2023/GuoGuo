@@ -39,6 +39,7 @@ namespace GuoGuo
                             try
                             {
                                 if (args[0]=="--preview") await Preview(app);
+                                else if (args[0]=="--updates") await CheckRelease(app);
                                 else if (args[0]=="--maps") await MapInstallerTests.Online(app,work);
                                 else await PlaybackChecks.Run(app, args[0], work);
                             }
@@ -104,6 +105,7 @@ namespace GuoGuo
             AtlasTests.Run();
             MapInstallerTests.Offline(work);
             ProjectionTests.Run();
+            UpdateTests.Run(work);
             Expect(Launcher.Normalize("BV1ssmozgE9k").EndsWith("/video/BV1ssmozgE9k/"), "bv");
             Expect(Launcher.Normalize("https://www.bilibili.com/video/BV1ssmozgE9k?spm_id_from=333&p=3")
                 .EndsWith("/video/BV1ssmozgE9k/?p=3"),"keep part number");
@@ -130,6 +132,24 @@ namespace GuoGuo
             }
         }
 
+        static async Task CheckRelease(Launcher app)
+        {
+            for (int i=0;i<150 && !app.Ready;i++) await Task.Delay(100);
+            Expect(app.Ready,"launcher did not start");
+            var core=app.View.CoreWebView2;
+            for (int i=0;i<30 && await core.ExecuteScriptAsync("!!data")!="true";i++) await Task.Delay(100);
+            await core.ExecuteScriptAsync("go('settings');document.querySelector('[data-act=checkUpdate]').click()");
+            for (int i=0;i<240;i++)
+            {
+                await Task.Delay(100);
+                if (await core.ExecuteScriptAsync("!!data.update.status && !data.update.busy")=="true") break;
+            }
+            string message=await core.ExecuteScriptAsync("data.update.status");
+            Console.WriteLine("GitHub via launcher "+message);
+            Expect(message.Contains("已是最新版本") || message.Contains("暂未找到公开发布的版本") ||
+                message.Contains("可更新至"), "GitHub metadata");
+        }
+
         static async Task Preview(Launcher app)
         {
             for (int i = 0; i < 130 && !app.Ready; i++) await Task.Delay(100);
@@ -154,6 +174,10 @@ namespace GuoGuo
                 string path=(page=="home"||page=="tools"?"docs/assets/":".cache/")+page+".png";
                 using (var file = File.Create(path)) await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
             }
+            await core.ExecuteScriptAsync("go('settings');document.querySelector('[data-toggle=autoUpdate]').click()");
+            await Task.Delay(350);
+            Expect(!new Store(work).Data.prefs.autoUpdate, "update opt-out persisted");
+            Expect(await core.ExecuteScriptAsync("!!document.querySelector('[data-act=checkUpdate]')")=="true","manual update available");
             await core.ExecuteScriptAsync("go('home');document.querySelector('[data-toggle=radar]').click()");
             await Task.Delay(300);
             Expect(await core.ExecuteScriptAsync("prefs.radar") == "true", "preference bridge");

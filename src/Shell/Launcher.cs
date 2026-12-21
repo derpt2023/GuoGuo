@@ -124,7 +124,7 @@ namespace GuoGuo
         void State(bool clear = false)
         {
             Send(new { type="state", prefs=P, items=Data.items, root=store.Root, clear=clear, hasAvatar=Data.avatar!=null, gamePath=Data.gamePath, mapPath=atlasPath,
-                maps = MapState(),
+                maps = MapState(), update=UpdateStateInfo(),
                 gameKeys=gameKeys != null && gameKeys.Ready, playing=current == null ? "" : current.source });
         }
 
@@ -171,9 +171,11 @@ namespace GuoGuo
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (preparingUpdate) { e.Cancel=true; return; }
             base.OnFormClosing(e);
             if (e.Cancel || closing) return;
             closing = true;
+            if (updateRequest != null) updateRequest.Cancel();
             if (mapTransfer != null) mapTransfer.Cancel();
             updates.Dispose(); anim.Dispose(); samples.Dispose();
             StopGameKeys();

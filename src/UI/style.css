@@ -116,6 +116,20 @@ nav,
 .nav.active svg {
   stroke-width: 2.1;
 }
+.nav.has-update::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
+}
+#update-panel {
+  border-bottom: 1px solid #edf1f2;
+}
+.version b {
+  font-weight: 500;
+}
 .sep {
   margin: 15px 14px 13px;
   height: 1px;

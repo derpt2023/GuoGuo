@@ -26,6 +26,7 @@ namespace GuoGuo
         public bool autoPause = true, fade = true, ocr = true, pinned = true;
         public bool dock = true, biliDanmaku = false, biliSubtitles = true, highest = true;
         public int cacheSeconds = 30;
+        public bool autoUpdate = true;
         public bool danmaku = false, dialog, selectOptions, minimize = false, global = false;
         public int opacity = 95, chatOpacity = 90, chatSize = 24, chatSpeed = 125;
         public string chatArea = "top";
