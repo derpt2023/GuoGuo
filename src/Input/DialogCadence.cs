@@ -3,17 +3,17 @@ using System.Drawing;
 
 namespace GuoGuo
 {
-    // A successful click consumes both observations. All deadlines are
-    // relative to real samples or clicks, so a late timer never builds a queue.
+    // Each input consumes both observations. All deadlines are relative
+    // to real samples or inputs, so a late timer never builds a queue.
     internal sealed class DialogCadence
     {
-        internal const int AdvanceMs = 70, OptionMs = 400;
+        internal const int AdvanceMs = 70, OptionMs = 400, NarrationMs = 400;
         private const int ConfirmMs = 24, IdleMs = 100, MaxAgeMs = 160;
         private readonly int tolerance;
-        private long sampleAt, clickAt, optionAt, observedAt;
+        private long sampleAt, inputAt, optionAt, narrationAt, observedAt;
         private DialogKind previous;
-        private Point candidate, selected;
-        private bool optionHeld;
+        private Point candidate;
+        private bool narrationHeld;
         private int missing;
 
         internal DialogCadence(int height)
@@ -38,15 +38,16 @@ namespace GuoGuo
         internal bool Observe(long now, DialogKind kind, Point point)
         {
             if (!Due(now)) return false;
-            // Keep a selected speech bubble latched across one missed frame.
-            // The next line of normal dialogue has its own, shorter deadline.
-            if (kind == DialogKind.Option) missing = 0;
-            else if (optionHeld && ++missing >= 2) optionHeld = false;
-            if (kind == DialogKind.None || (kind == DialogKind.Option &&
-                (now < optionAt || (optionHeld && Near(selected, point)))))
+            // Only narration is one-shot. A visible option can need another F
+            // after its entrance animation, confirmed by two new observations.
+            if (kind == DialogKind.Narration) missing = 0;
+            else if (narrationHeld && ++missing >= 2) narrationHeld = false;
+            if (kind == DialogKind.None ||
+                (kind == DialogKind.Narration && (now < narrationAt || narrationHeld)) ||
+                (kind == DialogKind.Option && now < optionAt))
             {
                 previous = DialogKind.None;
-                sampleAt = now + IdleMs;
+                sampleAt = kind == DialogKind.Option ? Math.Min(now + IdleMs, optionAt) : now + IdleMs;
                 return false;
             }
 
@@ -54,20 +55,20 @@ namespace GuoGuo
             previous = kind;
             candidate = point;
             observedAt = now;
-            sampleAt = Math.Max(now + ConfirmMs, clickAt);
-            return stable && now >= clickAt;
+            sampleAt = Math.Max(now + ConfirmMs, inputAt);
+            return stable && now >= inputAt;
         }
 
-        internal void Clicked(long now)
+        internal void Sent(long now)
         {
-            if (previous == DialogKind.Option)
+            if (previous == DialogKind.Option) optionAt = now + OptionMs;
+            if (previous == DialogKind.Narration)
             {
-                selected = candidate;
-                optionHeld = true;
-                optionAt = now + OptionMs;
+                narrationHeld = true;
+                narrationAt = now + NarrationMs;
             }
             previous = DialogKind.None;
-            clickAt = now + AdvanceMs;
+            inputAt = now + AdvanceMs;
             sampleAt = now + AdvanceMs / 2;
         }
     }

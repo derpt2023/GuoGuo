@@ -116,10 +116,10 @@ namespace GuoGuo
             return handle;
         }
 
-        internal static bool CanClick(IntPtr handle, Point point)
+        internal static bool CanInteract(IntPtr handle, Point point)
         {
             return handle != IntPtr.Zero && WindowFromPoint(point) == handle &&
-                   !HasTextCaret() && GetForegroundWindow() == handle;
+                   !EditingInGame(handle) && GetForegroundWindow() == handle;
         }
     }
 }

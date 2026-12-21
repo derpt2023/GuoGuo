@@ -26,6 +26,10 @@ namespace GuoGuo
             CheckRawKeys();
             CheckPresses();
             CheckDialogCadence();
+            CheckOptionRetries();
+            CheckNarrationCadence();
+            foreach (int height in new[] { 720, 1080, 1440 }) CheckNarrationFrame(height);
+            CheckDialogInput();
             defaults["toggle"] = "Ctrl+Alt+F6，X1, Pad:LT+RS";
             Require(Hotkeys.Validate(defaults) == null, "combined bindings");
             defaults["toggle"] = "";
@@ -52,6 +56,9 @@ namespace GuoGuo
                     AssertFrame(rail, height, true, false, true, false, DialogKind.None);
                     AssertFrame(rail, height, true, false, true, true, DialogKind.Option);
                     AssertFrame(rail, height, true, true, false, false, DialogKind.Next);
+                    AssertFrame(rail, height, true, true, false, true, DialogKind.Next);
+                    AssertFrame(rail, height, true, true, true, true, DialogKind.Option);
+                    AssertFrame(rail, height, true, true, true, false, DialogKind.Next);
                 }
         }
 
@@ -212,7 +219,7 @@ namespace GuoGuo
                 Require(now - last >= 70, "minimum real time between clicks");
                 clicks++;
                 last = now;
-                next.Clicked(now);
+                next.Sent(now);
             }
             Require(clicks >= 12 && clicks <= 14, "sustained dialogue speed");
             Require(!next.Observe(1500, DialogKind.Next, marker), "no catch-up after a stall");
@@ -225,22 +232,186 @@ namespace GuoGuo
             Require(!next.Observe(2010, DialogKind.Next, bubble), "moving target");
             Require(!next.Observe(2040, DialogKind.Option, bubble), "changed action");
             Require(next.Observe(2070, DialogKind.Option, bubble), "confirmed choice");
-            next.Clicked(2070);
+            next.Sent(2070);
             Require(!next.Observe(2200, DialogKind.None, Point.Empty), "one missed option frame");
             Require(!next.Observe(2300, DialogKind.Option, bubble) &&
-                    !next.Observe(2500, DialogKind.Option, bubble) &&
-                    !next.Observe(2600, DialogKind.Option, bubble), "do not repeat a visible choice");
+                    !next.Observe(2500, DialogKind.Option, bubble), "recheck after option cooldown");
             var other = new Point(bubble.X, bubble.Y + 70);
             Require(!next.Observe(2700, DialogKind.Option, other) &&
                     next.Observe(2730, DialogKind.Option, other), "allow different confirmed choice");
-            next.Clicked(2730);
+            next.Sent(2730);
             Require(!next.Observe(2770, DialogKind.Next, marker) &&
                     next.Observe(2800, DialogKind.Next, marker), "resume regular dialogue immediately");
-            next.Clicked(2800);
+            next.Sent(2800);
             Require(!next.Observe(2840, DialogKind.Option, other) &&
                     !next.Observe(2940, DialogKind.Option, other), "enforce separate option cooldown");
             Require(!next.Observe(3140, DialogKind.Option, other) &&
                     next.Observe(3170, DialogKind.Option, other), "rearm after choice disappears");
+        }
+
+        private static void CheckOptionRetries()
+        {
+            var cadence = new DialogCadence(1080);
+            var option = new Point(1326, 675);
+            var marker = new Point(960, 1005);
+            // The game ignores early F presses. The same option stays on screen.
+            int presses = 0;
+            long last = -400;
+            for (long now = 0; now < 2000; now += 15)
+            {
+                if (!cadence.Observe(now, DialogKind.Option, option)) continue;
+                Require(now - last >= 400, "no rapid F presses");
+                presses++;
+                last = now;
+                cadence.Sent(now);
+            }
+            Require(presses >= 4 && presses <= 5, "retry a persistent choice without toggling dialogue");
+
+            Require(!cadence.Observe(3000, DialogKind.Option, option), "no queued F after a stall");
+            Require(!cadence.Observe(3030, DialogKind.None, Point.Empty), "option vanished before retry");
+            Require(!cadence.Observe(3130, DialogKind.Option, option), "require a fresh pair");
+            cadence.Interrupt(3140);
+            Require(!cadence.Observe(3170, DialogKind.Option, option) &&
+                    cadence.Observe(3200, DialogKind.Option, option), "recheck after manual input");
+            cadence.Sent(3200);
+            Require(!cadence.Observe(3240, DialogKind.Next, marker) &&
+                    cadence.Observe(3270, DialogKind.Next, marker), "return to clicks during F cooldown");
+            cadence.Sent(3270);
+            Require(!cadence.Observe(3550, DialogKind.Option, option) &&
+                    !cadence.Observe(3650, DialogKind.Option, option) &&
+                    !cadence.Observe(3680, DialogKind.Next, marker) &&
+                    cadence.Observe(3710, DialogKind.Next, marker), "cancel retry on return to dialogue");
+        }
+
+        private static void CheckNarrationCadence()
+        {
+            var prompt = new Point(960, 1023);
+            var cadence = new DialogCadence(1080);
+            const DialogKind narration = DialogKind.Narration;
+            Require(!cadence.Observe(0, DialogKind.Next, prompt) &&
+                    !cadence.Observe(30, narration, prompt), "regular marker cannot confirm narration");
+            cadence.Interrupt(35);
+            Require(!cadence.Observe(60, narration, prompt) &&
+                    cadence.Observe(90, narration, prompt), "two fresh narration frames after interruption");
+            cadence.Sent(90);
+            var moved = new Point(prompt.X, prompt.Y + 25);
+            Require(!cadence.Observe(130, narration, prompt) &&
+                    !cadence.Observe(230, DialogKind.None, Point.Empty) &&
+                    !cadence.Observe(500, narration, moved) &&
+                    !cadence.Observe(600, narration, moved), "no repeat on flickering or moving narration");
+            Require(!cadence.Observe(700, DialogKind.None, Point.Empty) &&
+                    !cadence.Observe(800, DialogKind.None, Point.Empty) &&
+                    !cadence.Observe(900, narration, prompt) &&
+                    cadence.Observe(930, narration, prompt), "rearm when narration disappears");
+            cadence.Sent(930);
+            Require(!cadence.Observe(970, DialogKind.None, Point.Empty) &&
+                    !cadence.Observe(1070, DialogKind.None, Point.Empty) &&
+                    !cadence.Observe(1170, narration, prompt) &&
+                    !cadence.Observe(1270, narration, prompt), "independent narration cooldown");
+            Require(!cadence.Observe(1370, narration, prompt) && cadence.Observe(1400, narration, prompt),
+                    "fresh pair after narration cooldown");
+            cadence.Sent(1400);
+            Require(!cadence.Observe(1440, DialogKind.Next, prompt) &&
+                    cadence.Observe(1470, DialogKind.Next, prompt), "regular dialogue after narration");
+        }
+
+        // Use synthetic strokes instead of a game screenshot or a specific font.
+        private static void CheckNarrationFrame(int height)
+        {
+            float scale = height / 720f;
+            var bounds = new Rectangle(37, 19, height * 16 / 9, height);
+            using (var image = new Bitmap(bounds.Right, bounds.Bottom))
+            using (var reader = new DialogReader(bounds, false))
+            using (var gold = new SolidBrush(Color.FromArgb(255, 199, 0)))
+            {
+                Point hit;
+                using (var g = Graphics.FromImage(image))
+                {
+                    g.Clear(Color.Black);
+                    g.TranslateTransform(bounds.Left, bounds.Top);
+                    g.ScaleTransform(scale, scale);
+                    // An unrelated overlay at the lower left must not hide the prompt.
+                    g.FillRectangle(Brushes.SkyBlue, 8, 500, 320, 210);
+                    for (int x = 520; x < 760; x += 9) g.FillRectangle(Brushes.White, x, 336, 4, 22);
+                    for (int x = 601; x < 680; x += 6) g.FillRectangle(gold, x, 638, 3, 14);
+                }
+                Require(reader.Detect(image, true, out hit) == DialogKind.None, "intertitle without marker");
+                using (var g = Graphics.FromImage(image))
+                {
+                    g.TranslateTransform(bounds.Left, bounds.Top);
+                    g.ScaleTransform(scale, scale);
+                    g.FillPolygon(gold, new[] { new Point(635, 681), new Point(645, 681), new Point(640, 687) });
+                }
+                foreach (bool options in new[] { false, true })
+                {
+                    Require(reader.Detect(image, options, out hit) == DialogKind.Narration,
+                            "narration independent of option setting at " + height);
+                    Require(hit.X == bounds.Left + bounds.Width / 2 &&
+                        Math.Abs((hit.Y - bounds.Top) / scale - 682) < 4, "intertitle marker in screen coordinates");
+                }
+                using (var rail = new DialogReader(bounds, true))
+                    Require(rail.Detect(image, true, out hit) == DialogKind.None, "Genshin only");
+                foreach (var region in new[] { new Rectangle(490, 300, 300, 120),
+                    new Rectangle(580, 630, 120, 32), new Rectangle(490, 510, 300, 80) })
+                using (var masked = (Bitmap)image.Clone())
+                {
+                    using (var g = Graphics.FromImage(masked))
+                    {
+                        g.TranslateTransform(bounds.Left, bounds.Top);
+                        g.ScaleTransform(scale, scale);
+                        g.FillRectangle(region.Y == 510 ? Brushes.Gray : Brushes.Black, region);
+                    }
+                    Require(reader.Detect(masked, true, out hit) == DialogKind.None && hit.IsEmpty,
+                        "incomplete or non-black narration scene " + region);
+                }
+            }
+        }
+
+        // Inspect the actual Win32 input packets without injecting any events.
+        private static void CheckDialogInput()
+        {
+            using (var dialog = new AutoDialog())
+            {
+                int checks = 0;
+                dialog.Permitted = option => { checks++; return false; };
+                dialog.Enabled = true;
+                Require(checks == 1 && !dialog.Enabled, "no dialogue without live permission");
+            }
+            Require(Marshal.OffsetOf(typeof(DialogInput.Input), "Event").ToInt32() == IntPtr.Size,
+                "Win32 INPUT union alignment");
+            var events = new List<DialogInput.Input>();
+            DialogInput.Sender record = (count, input, size) => {
+                Require(size == (IntPtr.Size == 8 ? 40 : 28) && count == input.Length, "Win32 INPUT layout");
+                events.AddRange(input);
+                return count;
+            };
+            Require(!DialogInput.Send(DialogKind.None, record) && events.Count == 0, "no dialogue input");
+            Require(!DialogInput.UsesMouse(DialogKind.Option) &&
+                DialogInput.Send(DialogKind.Option, record) && events.Count == 2 &&
+                events[0].Type == 1 && events[1].Type == 1, "one keyboard pair for default option");
+            var down = events[0].Event.Keyboard;
+            var up = events[1].Event.Keyboard;
+            Require(down.Key == 'F' && up.Key == 'F' && down.Scan == up.Scan &&
+                down.Flags == (down.Scan == 0 ? 0u : 8u) && up.Flags == (down.Flags | 2), "F down then up");
+            foreach (var kind in new[] { DialogKind.Next, DialogKind.Narration })
+            {
+                events.Clear();
+                Require(DialogInput.UsesMouse(kind) && DialogInput.Send(kind, record) && events.Count == 2 &&
+                    events[0].Type == 0 && events[1].Type == 0 && events[0].Event.Mouse.Flags == 2 &&
+                    events[1].Event.Mouse.Flags == 4, "one left click for " + kind);
+            }
+
+            events.Clear();
+            Require(!DialogInput.Send(DialogKind.Option, (count, input, size) => {
+                events.Add(input[0]);
+                return 1;
+            }) && events.Count == 2 && events[1].Event.Keyboard.Key == 'F' &&
+                events[1].Event.Keyboard.Flags == up.Flags, "release F and stop on partial send");
+            int attempts = 0;
+            Require(!DialogInput.Send(DialogKind.Option, (count, input, size) => {
+                attempts++;
+                return 0;
+            }) && attempts == 1, "no retry or mouse fallback on rejected key");
         }
 
         // Synthetic patches only. No game, desktop capture, input hooks or clicks.

@@ -6,9 +6,9 @@ using System.Runtime.InteropServices;
 
 namespace GuoGuo
 {
-    internal enum DialogKind { None, Next, Option }
+    internal enum DialogKind { None, Next, Option, Narration }
 
-    // Read just the caption and option strips. Coordinates in the detector are
+    // Read only the relevant strips. Coordinates in the detector are
     // normalized to 720 lines, independent of the launcher's display scaling.
     internal sealed class DialogReader : IDisposable
     {
@@ -25,7 +25,7 @@ namespace GuoGuo
             }
         }
 
-        private readonly Strip caption = new Strip(), choices = new Strip();
+        private readonly Strip caption = new Strip(), choices = new Strip(), narration = new Strip();
         private readonly bool starRail;
         private readonly double scale;
         private readonly Rectangle client;
@@ -44,6 +44,7 @@ namespace GuoGuo
         {
             caption.Dispose();
             choices.Dispose();
+            narration.Dispose();
         }
 
         // Passing an image instead of a live desktop allows deterministic tests.
@@ -86,13 +87,31 @@ namespace GuoGuo
             int half = (int)Math.Round(144 * scale);
             int rows = (int)Math.Round(216 * scale);
             Read(caption, new Rectangle(client.Left + client.Width / 2 - half, client.Bottom - rows, half * 2, rows), image);
-            if (!Caption()) return DialogKind.None;
-            if (Advance(out point)) return DialogKind.Next;
-            if (!options) return DialogKind.None;
-            Read(choices, new Rectangle(client.Left + client.Width * 59 / 100, client.Top + client.Height / 4,
-                client.Width * 32 / 100, client.Height * 54 / 100), image);
-            if (Choice(out point)) return DialogKind.Option;
-            return DialogKind.None;
+            if (!Caption())
+            {
+                // Genshin's black intertitles have no speaker. Check the bottom
+                // prompt first so ordinary gameplay needs no extra capture.
+                Point marker;
+                if (starRail || !Advance(out marker, 54) || !NarrationPrompt()) return DialogKind.None;
+                int middle = client.Top + client.Height / 2;
+                int radius = (int)Math.Round(60 * scale);
+                Read(narration, new Rectangle(client.Left + client.Width / 2 - half, middle - radius,
+                    half * 2, radius * 2), image);
+                if (!DarkBackground(65) || !Text(8, width - 8, 4, height - 4)) return DialogKind.None;
+                point = marker;
+                return DialogKind.Narration;
+            }
+            // A continue marker can linger while options are on screen.
+            // Save its screen position before Read replaces the caption strip.
+            bool advance = Advance(out point);
+            if (options)
+            {
+                Read(choices, new Rectangle(client.Left + client.Width * 59 / 100, client.Top + client.Height / 4,
+                    client.Width * 32 / 100, client.Height * 54 / 100), image);
+                Point option;
+                if (Choice(out option)) { point = option; return DialogKind.Option; }
+            }
+            return advance ? DialogKind.Next : DialogKind.None;
         }
 
         private bool Gold(int x, int y)
@@ -142,13 +161,46 @@ namespace GuoGuo
             return rows >= 5 && strokes >= 35;
         }
 
-        private bool Advance(out Point point)
+        private bool DarkBackground(int percent)
+        {
+            int dark = 0, count = 0;
+            for (int y = 0; y < height; y += 4)
+                for (int x = 0; x < width; x += 4)
+                {
+                    // All three color channels below 32.
+                    if ((pixels[y * width + x] & 0xE0E0E0) == 0) dark++;
+                    count++;
+                }
+            return dark * 100 >= count * percent;
+        }
+
+        private bool NarrationPrompt()
+        {
+            // The gold “点击后继续” line spans about 80 pixels at 720p.
+            // Require strokes across both sides, separate from the diamond below.
+            int center = width / 2, left = 0, right = 0, rows = 0;
+            for (int y = height - 92; y < height - 60; y++)
+            {
+                int edges = 0;
+                for (int x = center - 48; x < center + 48; x++)
+                    if (Gold(x, y) && !Gold(x - 2, y))
+                    {
+                        if (x < center - 20) left++;
+                        if (x > center + 20) right++;
+                        edges++;
+                    }
+                if (edges >= 6) rows++;
+            }
+            return rows >= 6 && rows <= 22 && left >= 12 && right >= 12 && DarkBackground(95);
+        }
+
+        private bool Advance(out Point point, int range = 66)
         {
             point = Point.Empty;
             int center = width / 2;
             // The ready marker is a small gold diamond (Genshin) or
             // chevron (Star Rail). It moves up/down slightly between frames.
-            for (int y = height - 66; y < height - 10; y++)
+            for (int y = height - range; y < height - 10; y++)
             {
                 if (!Gold(center, y)) continue;
                 int left = 0, right = 0, outside = 0;

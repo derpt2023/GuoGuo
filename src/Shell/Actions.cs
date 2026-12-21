@@ -67,7 +67,7 @@ namespace GuoGuo
                         Data.avatar = null; LoadAvatar(); Save(); State(); break;
                     case "consent":
                         bool options = value == "selectOptions";
-                        if (!Confirm(options ? "启用后，自动对话可能选择错误的剧情选项。允许自动选择普通选项吗？" :
+                        if (!Confirm(options ? "普通选项持续显示时，锅锅会间隔按 F 选择默认选项，可能连续选中剧情选项。允许自动选择普通选项吗？" :
                             "此功能会在识别到对话时向游戏发送鼠标点击，可能误操作或违反游戏规则。是否允许通过快捷键启用？"))
                             break;
                         if (options) P.selectOptions = true;
