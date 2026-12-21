@@ -26,7 +26,7 @@ namespace GuoGuo
         public bool autoPause = true, fade = true, ocr = true, pinned = true;
         public bool dock = true, biliDanmaku = false, biliSubtitles = true, highest = true;
         public int cacheSeconds = 30;
-        public bool autoUpdate = true;
+        public bool autoUpdate = true, autoGameKeys = false;
         public bool danmaku = false, dialog, selectOptions, minimize = false, global = false;
         public const int DefaultBadgeOpacity = 100, DefaultNearBadgeOpacity = 75;
         public int badgeOpacity = DefaultBadgeOpacity, nearBadgeOpacity = DefaultNearBadgeOpacity;

@@ -77,6 +77,7 @@ namespace GuoGuo
             prompt = Launcher.RemovalPrompt(local,true);
             Expect(prompt.Contains("本地视频") && prompt.Contains("取消收藏") && prompt.Contains("浮窗"), "local history");
             var legacy = Store.Json.Deserialize<Preferences>("{\"radar\":true}");
+            Expect(!legacy.autoGameKeys && !store.Data.prefs.autoGameKeys, "game component opt-in for old and new profiles");
             Expect(!legacy.biliDanmaku && legacy.biliSubtitles && legacy.highest && legacy.dock && legacy.cacheSeconds==30,"legacy settings defaults");
             var previous = Store.ParseLibrary("{\"prefs\":{\"biliDanmaku\":true,\"highest\":false}}");
             Expect(!previous.prefs.biliDanmaku && previous.prefs.biliSubtitles && !previous.prefs.highest,"0.2.0 video defaults");
@@ -85,11 +86,15 @@ namespace GuoGuo
             var manual = Store.ParseLibrary(Store.Json.Serialize(previous));
             Expect(manual.prefs.biliDanmaku && !manual.prefs.biliSubtitles, "keep manual video choices on reload");
             store.Data.Visit("demo").favorite = true;
+            store.Data.prefs.autoGameKeys = true;
             store.Save();
+            Expect(new Store(work).Data.prefs.autoGameKeys, "start game component on next launch");
+            store.Data.prefs.autoGameKeys = false;
             for(int i=0;i<162;i++) store.Data.Visit("x"+i);
             store.Data.Visit("x1").seconds = 32;
             store.Save();
             var loaded = new Store(work);
+            Expect(!loaded.Data.prefs.autoGameKeys, "game component startup opt-out persisted");
             Expect(loaded.Data.items.Count == 151 && loaded.Data.Find("demo").favorite,"history cap");
             Expect(loaded.Data.Find("x1").seconds == 32,"time");
             File.WriteAllText(Path.Combine(store.Root,"library.json"),"{bad");
@@ -174,6 +179,18 @@ namespace GuoGuo
                 Expect(d[2] == 0 && (page != "home" || d[4] == 6), "layout " + page);
                 string path=(page=="home"||page=="tools"?"docs/assets/":".cache/")+page+".png";
                 using (var file = File.Create(path)) await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
+            }
+            const string startup = "document.querySelector('[data-toggle=autoGameKeys]')";
+            await core.ExecuteScriptAsync("go('keys')");
+            Expect(await core.ExecuteScriptAsync(startup + ".getAttribute('aria-checked') === 'false'") == "true",
+                "game component startup off by default");
+            foreach (bool enabled in new[] { true, false })
+            {
+                await core.ExecuteScriptAsync(startup + ".click()");
+                await Task.Delay(350);
+                Expect(new Store(work).Data.prefs.autoGameKeys == enabled, "game component startup switch saved");
+                Expect(await core.ExecuteScriptAsync(startup + ".getAttribute('aria-checked') === String(prefs.autoGameKeys) && !data.gameKeys") == "true",
+                    "startup preference independent of active session");
             }
             await core.ExecuteScriptAsync("go('settings');document.querySelector('[data-toggle=autoUpdate]').click()");
             await Task.Delay(350);

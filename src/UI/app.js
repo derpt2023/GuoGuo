@@ -363,7 +363,8 @@ function keys() {
             : '旧版组件仅接收部分播放器按键。请使用随锅锅提供的 GuoGuo.Keys.exe。'
           : '若游戏中快捷键或自动对话失效，可仅授权 GuoGuo.Keys.exe。组件接收全部游戏内快捷键。自动对话会点击继续，另开「自动选择普通选项」后才会按 F。',
         btn('gameKeys', data.gameKeys ? '关闭组件' : '启用游戏热键', '', data.gameKeys ? 'ghost' : 'primary')
-      )
+      ) +
+        option('autoGameKeys', '随锅锅启动', '从下次启动锅锅起，自动请求一次管理员授权。取消后仍可使用普通快捷键。')
     ) +
     block(
       '快捷键绑定',

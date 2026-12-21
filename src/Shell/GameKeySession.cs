@@ -159,6 +159,7 @@ namespace GuoGuo
     internal sealed partial class Launcher
     {
         GameKeySession gameKeys;
+        bool gameKeysRequested;
         bool RemoteDialog { get { return gameKeys != null && gameKeys.HandlesDialog; } }
         bool DialogRunning { get { return RemoteDialog ? gameKeys.Talking : dialog.Enabled; } }
         string DialogStatus { get { return RemoteDialog ? (gameKeys.Talking ? "运行中" : "已关闭") : dialog.Status; } }
@@ -170,10 +171,29 @@ namespace GuoGuo
             if (hotkeys != null) hotkeys.ReceiverVersion = 0;
         }
 
-        void SwitchGameKeys()
+        void SwitchGameKeys(bool startup = false)
         {
-            if (testing || hotkeys == null) return;
-            if (gameKeys != null) { StopGameKeys(); State(); return; }
+            if (testing || closing || preparingUpdate || hotkeys == null) return;
+            // A manual attempt (even if cancelled) supersedes a queued startup request.
+            if (startup && (gameKeysRequested || !P.autoGameKeys)) return;
+            gameKeysRequested = true;
+            if (gameKeys != null)
+            {
+                if (gameKeys.Ready) { StopGameKeys(); State(); }
+                return;
+            }
+            try { StartGameKeys(); }
+            catch (Exception ex)
+            {
+                StopGameKeys();
+                var win32 = ex as Win32Exception;
+                Notice(win32 != null && win32.NativeErrorCode == 1223
+                    ? "已取消，继续使用普通快捷键" : "游戏热键组件未启动 · " + ex.Message);
+            }
+        }
+
+        void StartGameKeys()
+        {
             gameKeys = new GameKeySession(() => player != null && !closing,
                 action =>
                 {
@@ -197,14 +217,7 @@ namespace GuoGuo
                     WriteTrace("game component ready=" + online);
                     State();
                 });
-            try { gameKeys.Start(hotkeys.GameBindings); }
-            catch (Win32Exception ex)
-            {
-                StopGameKeys();
-                if (ex.NativeErrorCode == 1223) Notice("已取消，继续使用普通快捷键");
-                else throw;
-            }
-            catch { StopGameKeys(); throw; }
+            gameKeys.Start(hotkeys.GameBindings);
         }
     }
 }

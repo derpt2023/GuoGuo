@@ -22,7 +22,15 @@ namespace GuoGuo
                 switch (action)
                 {
                     case "ready":
-                        Ready = true; State(); Notice(store.Warning); await StartupCheck(); break;
+                        bool firstLoad = !Ready;
+                        Ready = true;
+                        State();
+                        if (!firstLoad) break;
+                        Notice(store.Warning);
+                        // Leave the WebView message callback before Windows asks for elevation.
+                        if (P.autoGameKeys && !testing) BeginInvoke(new Action(() => SwitchGameKeys(true)));
+                        await StartupCheck();
+                        break;
                     case "checkUpdate": await CheckUpdate(false); break;
                     case "installUpdate": await CheckUpdate(true); break;
                     case "cancelUpdate": if (updateRequest!=null && !preparingUpdate) updateRequest.Cancel(); break;
