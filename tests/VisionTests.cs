@@ -58,9 +58,40 @@ namespace GuoGuo
             }
         }
 
+        static void CheckEditedGuide()
+        {
+            // The guide editor zoomed the map, cropped 10% of its diameter and
+            // placed it independently of the game's original HUD.
+            using (var game = Terrain(12, 0, 0, 75, 180))
+            using (var guide = Terrain(12, 16, -12, 90, 65))
+            using (var frame = new Bitmap(1280, 720))
+            {
+                using (var g = Graphics.FromImage(frame))
+                {
+                    g.Clear(Color.FromArgb(44, 53, 80));
+                    g.DrawImage(guide, new Rectangle(4, 24, 336, 336),
+                        new Rectangle(10, 10, 172, 172), GraphicsUnit.Pixel);
+                }
+                MapFrame remote;
+                using (var crop = Frames.GuideMap(frame, new MapRegion(), out remote))
+                {
+                    Verify(crop.Width >= 300 && Math.Abs(remote.Arrow - 90) <= 15,
+                        "automatic magnified guide " + crop.Width + " " + remote.Arrow);
+                    var match = MapMatch.Find(MapFrame.Read(game), remote);
+                    Verify(match != null && Math.Abs(match.X - 16d/96) < .07 &&
+                        Math.Abs(match.Y + 12d/96) < .07, "edited guide terrain");
+                    Verify(Math.Abs(match.AtZoom(3).Metres - 12) < 4, "city zoom distance");
+                }
+                var manual = new MapRegion { x=50, y=50, size=20 };
+                using (var crop = Frames.GuideMap(frame, manual, out remote))
+                    Verify(crop.Width == 144 && remote.Arrow < 0, "respect manual calibration");
+            }
+        }
+
         public static void Run()
         {
             CheckCompressedArrow();
+            CheckEditedGuide();
             Verify(Navigator.ArcWidth==30,"arc");
             using (var game = Terrain(12, 0, 0, 75, 180))
             using (var guide = Terrain(12, 32, -20, 150, 90))

@@ -37,6 +37,18 @@ namespace GuoGuo
             var alternative = Locate(frame.Size,new MapRegion { x=10.83, y=12.59, size=16.48 });
             var pad = frame.Clone(alternative,PixelFormat.Format32bppArgb);
             var padFrame = MapFrame.Read(pad);
+            if (padFrame == null || padFrame.Arrow < 0)
+            {
+                MapFrame detected;
+                var enlarged = GuideLocator.Find(frame, out detected);
+                if (enlarged != null)
+                {
+                    crop.Dispose();
+                    pad.Dispose();
+                    guide = detected;
+                    return enlarged;
+                }
+            }
             if (padFrame!=null && (padFrame.Arrow>=0 || (padFrame.Camera>=0 && (guide==null || guide.View<0))))
             {
                 crop.Dispose(); guide=padFrame; return pad;

@@ -66,10 +66,10 @@ namespace GuoGuo
 
         // Called by a single background matcher. On loss of lock, rate-limit
         // full-map scans, but keep trying nearby texture on the next observation.
-        TeyvatAtlas.Fix Locate(TeyvatAtlas atlas, MapFrame map, ref TeyvatAtlas.Fix last, ref long retry)
+        TeyvatAtlas.Fix Locate(TeyvatAtlas atlas, MapFrame map, ref TeyvatAtlas.Fix last, ref long retry, bool edited = false)
         {
             if (map == null || (last == null && clock.ElapsedMilliseconds < retry)) return null;
-            last = atlas.Search(map, MapMatch.AtlasDiameter, last);
+            last = atlas.Search(map, MapMatch.AtlasDiameter, last, edited);
             if (last == null) retry = clock.ElapsedMilliseconds + 1450;
             return last;
         }
@@ -81,11 +81,11 @@ namespace GuoGuo
             if (atlas != null && game != null && guide != null)
             {
                 var a = Locate(atlas, game, ref lastGame, ref retryGame);
-                var b = Locate(atlas, guide, ref lastVideo, ref retryVideo);
+                var b = Locate(atlas, guide, ref lastVideo, ref retryVideo, true);
                 if (a != null && b != null)
                 {
-                    result = MapMatch.FromAtlas(b.X-a.X,b.Y-a.Y);
-                    info = "提瓦特 · 约 " + result.Metres + " 米";
+                    result = MapMatch.FromAtlas(b.WorldX - a.WorldX, b.WorldY - a.WorldY);
+                    info = (a.Scale > 1 ? "城镇" : "提瓦特") + " · 约 " + result.Metres + " 米";
                 }
                 else info = a == null && b == null ? "双方尚未定位" :
                     a == null ? "等待游戏地图定位" : "等待视频地图定位";
@@ -93,7 +93,12 @@ namespace GuoGuo
             if (result == null)
             {
                 result = MapMatch.Find(game,guide);
-                if (result != null) info = "局部匹配 · 约 " + result.Metres + " 米";
+                if (result != null)
+                {
+                    var reference = lastGame ?? lastVideo;
+                    if (reference != null) result = result.AtZoom(reference.Scale);
+                    info = "局部匹配 · 约 " + result.Metres + " 米";
+                }
             }
             lock (gate)
             {

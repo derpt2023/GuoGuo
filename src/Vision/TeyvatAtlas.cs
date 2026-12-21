@@ -11,7 +11,7 @@ namespace GuoGuo
     // North-up gray Teyvat tiles. One pixel in the 256 atlas is four world units.
     // Use a two-stage gradient match, so changes in brightness, camera fan and map
     // decorations don't require identical RGB values in the stream and game.
-    internal sealed class TeyvatAtlas
+    internal sealed partial class TeyvatAtlas
     {
         public const string FileName = "Teyvat_0_256.png";
         const int Step = 4;
@@ -40,9 +40,16 @@ namespace GuoGuo
                 width % 256 != 0 || height % 256 != 0) throw new InvalidDataException("需要 256 图块的提瓦特全图");
         }
 
-        public TeyvatAtlas(string path)
+        public TeyvatAtlas(string path) : this(path,null) { }
+
+        TeyvatAtlas(string path, CitySheet sheet)
         {
-            using (var bitmap = new Bitmap(path))
+            cities = sheet;
+            if (sheet != null)
+            {
+                gray=sheet.Pixels; width=sheet.Width; height=sheet.Height;
+            }
+            else using (var bitmap = new Bitmap(path))
             {
                 width = bitmap.Width; height = bitmap.Height;
                 CheckSize(width,height);
@@ -60,6 +67,7 @@ namespace GuoGuo
                 }
                 finally { bitmap.UnlockBits(data); }
             }
+            if (sheet == null) cityAtlas = new Lazy<TeyvatAtlas>(() => LoadCities(Path.GetDirectoryName(Path.GetFullPath(path))));
             columns = width / Step; rows = height / Step;
             small = new byte[columns * rows];
             for(int y=0;y<rows;y++)
@@ -86,7 +94,11 @@ namespace GuoGuo
         internal sealed class Fix
         {
             public int X, Y;
-            public double Score;
+            public double Score, Scale = 1;
+            public double WorldX { get { return Scale == 1 ? X : preciseX; } }
+            public double WorldY { get { return Scale == 1 ? Y : preciseY; } }
+            internal double preciseX, preciseY, diameter;
+            internal int cityX, cityY;
             public override string ToString() { return X+","+Y+" "+Score.ToString("0.000"); }
         }
 
@@ -155,9 +167,31 @@ namespace GuoGuo
             return best;
         }
 
-        internal Fix Search(MapFrame map, double diameter, Fix previous)
+        internal Fix Search(MapFrame map, double diameter, Fix previous, bool edited = false)
         {
             if (map==null || diameter < 45 || diameter > 124) return null;
+            if (previous!=null && previous.Scale>1 && cityAtlas.Value!=null)
+            {
+                Fix tracked=cityAtlas.Value.TrackCity(map,previous);
+                if (tracked!=null) return tracked;
+                previous=null;
+            }
+            // Magnified guides often show only the inner 90% of the map.
+            // Reuse the last successful scale until the location is lost.
+            double pitch = previous != null && previous.diameter > 0 ? previous.diameter : diameter;
+            var fix = MatchLayer(map, pitch, previous);
+            if (fix == null && edited)
+            {
+                pitch = pitch == diameter ? diameter * .915 : diameter;
+                fix = MatchLayer(map, pitch, null);
+            }
+            if (fix != null) fix.diameter = pitch;
+            if (fix!=null || cityAtlas.Value==null) return fix;
+            return cityAtlas.Value.SearchCities(map,diameter);
+        }
+
+        Fix MatchLayer(MapFrame map, double diameter, Fix previous)
+        {
             var fine=Make(map,diameter,1,width);
             if (fine.Points.Length < 32 || fine.Power < 3500) return null;
             if(previous!=null)

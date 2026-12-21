@@ -95,9 +95,17 @@ namespace GuoGuo
         }
 
         // Mean luminance and a blue-red colour coordinate over a 3x3 patch.
-        public void Sample(int x, int y, int diameter, out int light, out int colour)
+        public void Sample(int x, int y, int diameter, double scale, out int light, out int colour)
         {
-            int px = (2 * x + 1) * Radius / diameter, py = (2 * y + 1) * Radius / diameter;
+            double pitch = Size * scale / diameter;
+            int px = (int)(Radius + (x + .5 - diameter / 2) * pitch);
+            int py = (int)(Radius + (y + .5 - diameter / 2) * pitch);
+            if (px < 1 || py < 1 || px >= Size - 1 || py >= Size - 1)
+            {
+                light = 255;
+                colour = 0;
+                return;
+            }
             int r = 0, g = 0, b = 0;
             for (int v = py - 1; v <= py + 1; v++)
             for (int u = px - 1; u <= px + 1; u++)

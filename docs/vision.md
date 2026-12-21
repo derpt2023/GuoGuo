@@ -7,7 +7,9 @@
 1. 推荐用 1920 × 1080 窗口化或无边框模式，游戏和攻略的小地图都固定北向。浮窗默认停在左下角。
 2. 进入「跑图辅助 → 方向与雷达」。为游戏选择键鼠或手柄布局。点「投影预览」检查小地图圆周，预览中的方向和距离是示例。
 3. 打开「主播雷达」。锅锅会查找本机 BetterGI 常用安装目录中的 `Assets\Map\Teyvat\Teyvat_0_256.png`。找不到时，可点「选择全图」指定该文件。锅锅只读取图片，使用时不需要运行 BetterGI。安装包不含地图。
-4. 播放到攻略中的大世界画面。默认会尝试识别视频中的键鼠或手柄布局。若视频有黑边或裁剪，点「画面校准」，从小地图圆心拖到圆周。点「重置视频区域」可恢复自动选择。
+
+   城镇的小地图可能放大三倍。请保留同目录下的 `city*_info.json`、`template_match_studio_cities.json` 和 `City_*_gray.webp`。锅锅使用 Windows 图像组件读取城镇图层，缺少 WebP 解码支持时会尝试普通全图和局部匹配。
+4. 播放到攻略中的大世界画面。默认先尝试键鼠和手柄布局，再根据青色箭头寻找剪辑时放大或移位的小地图。若视频有黑边或自动识别不准，点「画面校准」，从小地图圆心拖到圆周。点「重置视频区域」可恢复自动选择。
 5. 切回游戏并保持浮窗可见。小地图附近的 **30° 弧光** 跟随视频中的角色箭头。正北为 0°，正东为 90°。箭头连续约 650 毫秒无法辨认后，弧光隐藏。
 
 手动校准可以分别设置双方小地图。X 为画面宽度的百分比，Y 和直径为画面高度的百分比。下表列出 16∶9 的初值，预设在宽屏中按画面高度等比计算。
@@ -36,9 +38,11 @@
 | --- | --- |
 | [Tracking](../src/Shell/Tracking.cs) | 调度画面采集、地图搜索、OCR 和缓存清理。上一帧仍在处理时跳过采样。 |
 | [SourceCapture](../src/Player/SourceCapture.cs) | 优先读取解码后的攻略视频像素。受浏览器限制时回退到 WebView2 预览。 |
+| [GuideLocator](../src/Vision/GuideLocator.cs) | 根据颜色和连通区域寻找箭头，验证形状并估计剪辑后的地图直径。 |
+| [TeyvatCities](../src/Vision/TeyvatCities.cs) | 读取本机城镇图层，按图层偏移与缩放系数还原全图坐标。 |
 | [MapFrame](../src/Vision/MapFrame.cs) 与 [ArrowReader](../src/Vision/ArrowReader.cs) | 统一小地图比例，按中心青色轮廓与尾部亮点比较 72 个朝向，另行估算镜头方向。 |
 | [TeyvatAtlas](../src/Vision/TeyvatAtlas.cs) | 屏蔽圆周、中心和明亮图标。在全图上先做低分辨率梯度搜索，再精确比较候选位置。连续帧优先搜索前次位置附近。 |
-| [MapMatch](../src/Vision/MapMatch.cs) | 换算距离。局部匹配比较亮度和色差梯度，拒绝纹理不足或结果含糊的匹配。 |
+| [MapMatch](../src/Vision/MapMatch.cs) | 换算距离。局部匹配比较多种比例的亮度和色差梯度，拒绝纹理不足或结果含糊的匹配。 |
 | [Navigator](../src/Vision/Navigator.cs) 与 [Indicators](../src/Vision/Indicators.cs) | 分开更新方向和位置，绘制弧光、距离、头像和接近波纹。 |
 | [FrameCache](../src/Core/FrameCache.cs) | 成对写入截图并按时间、数量和体积清理。 |
 

@@ -16,9 +16,14 @@ namespace GuoGuo
         public readonly double X, Y, Distance;
         public readonly int Bearing;
         public int Metres { get { return (int)Math.Round(Distance * RadiusMetres); } }
-        public static MapMatch FromAtlas(int dx, int dy)
+        public static MapMatch FromAtlas(double dx, double dy)
         {
             return new MapMatch(dx * MetresPerPixel / RadiusMetres, dy * MetresPerPixel / RadiusMetres);
+        }
+
+        public MapMatch AtZoom(double zoom)
+        {
+            return zoom > 1 ? new MapMatch(X / zoom, Y / zoom) : this;
         }
 
         MapMatch(double dx, double dy)
@@ -39,20 +44,20 @@ namespace GuoGuo
             return Math.Max(-24, Math.Min(24, gradient));
         }
 
-        static Feature[] Texture(MapFrame map)
+        static Feature[] Texture(MapFrame map, double scale)
         {
             var result = new Feature[Size * Size];
             var l = new int[result.Length];
             var c = new int[result.Length];
             for (int i = 0; i < result.Length; i++)
-                map.Sample(i % Size, i / Size, Size, out l[i], out c[i]);
+                map.Sample(i % Size, i / Size, Size, scale, out l[i], out c[i]);
 
             for (int i = 0; i < result.Length; i++)
             {
                 double x = i % Size + .5 - R, y = i / Size + .5 - R;
                 double r2 = x * x + y * y;
                 // Mask the arrow, rim, north label and very bright HUD icons.
-                if (r2 < 30 || r2 > 350 || l[i] > 209) continue;
+                if (r2 < 30 || r2 > 350 || r2 * scale * scale > 432 || l[i] > 209) continue;
                 var f = new Feature {
                     Dx = Clip(l[i + 1] - l[i - 1]),
                     Dy = Clip(l[i + Size] - l[i - Size]),
@@ -65,13 +70,32 @@ namespace GuoGuo
             return result;
         }
 
+        // A video editor may magnify the map and trim its rim. Keep the game
+        // coordinate system fixed while testing different video scales.
+        static readonly double[] Scales = { 1, 1.10, .90, 1.20, .80, 1.05, .95 };
+
         public static MapMatch Find(MapFrame game, MapFrame video)
         {
-            if (game == null || video == null || game.View < 0 || video.View < 0) return null;
-            var a = Texture(game);
-            var b = Texture(video);
-            var scores = new double[Span * Span];
+            if (game == null || video == null || (game.View < 0 && video.View < 0)) return null;
+            var a = Texture(game, 1);
+            MapMatch match = null;
             double best = 0;
+            foreach (double scale in Scales)
+            {
+                double score;
+                var next = Align(a, Texture(video, scale), out score);
+                if (next == null || score <= best) continue;
+                match = next;
+                best = score;
+                if (best > .79) break;
+            }
+            return match;
+        }
+
+        static MapMatch Align(Feature[] a, Feature[] b, out double best)
+        {
+            var scores = new double[Span * Span];
+            best = 0;
             int bx = 0, by = 0;
             for (int dy = -MaxShift; dy <= MaxShift; dy++)
             for (int dx = -MaxShift; dx <= MaxShift; dx++)

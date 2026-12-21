@@ -28,7 +28,6 @@ namespace GuoGuo
         [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
         [DllImport("user32.dll", SetLastError=true)] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr dest, ref Point to,
             ref Size size, IntPtr dc, ref Point from, int key, ref Blend blend, int flags);
-        [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
 
         Bitmap frame;
         IntPtr memory, dib, old;
@@ -75,7 +74,6 @@ namespace GuoGuo
             {
                 Bounds = bounds;
                 Show();
-                if (Environment.OSVersion.Version.Build >= 19041) SetWindowDisplayAffinity(Handle, 0x11);
             }
             Point target = bounds.Location, from = Point.Empty;
             Size size = bounds.Size;
