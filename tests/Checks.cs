@@ -103,20 +103,7 @@ namespace GuoGuo
             PlaybackChecks.CheckOpacity();
             AtlasTests.Run();
             MapInstallerTests.Offline(work);
-            Rectangle band = new Rectangle(0,0,640,90), msg = new Rectangle(48,0,100,30);
-            Expect(Danmaku.FindLane(band, msg, new[]{msg}) == 30, "dodge");
-            Expect(Danmaku.FindLane(band, msg, new[]{band}) == -1, "hidden");
-            using (var surface = new Bitmap(640,360))
-            using (var graphics = Graphics.FromImage(surface))
-            {
-                var lines = new Danmaku();
-                var avoid = new System.Collections.Generic.List<Rectangle>();
-                for (int i = 0; i < 3; i++) lines.Enqueue("test " + i);
-                lines.Draw(graphics, new Rectangle(0,0,640,360), new Preferences(), avoid, .033f);
-                Expect(avoid.Count == 3 && avoid.Select(row => row.Y).Distinct().Count() == 3, "parallel lanes");
-                lines.Clear();
-                Expect(!lines.Busy, "projection reset");
-            }
+            ProjectionTests.Run();
             Expect(Launcher.Normalize("BV1ssmozgE9k").EndsWith("/video/BV1ssmozgE9k/"), "bv");
             Expect(Launcher.Normalize("https://www.bilibili.com/video/BV1ssmozgE9k?spm_id_from=333&p=3")
                 .EndsWith("/video/BV1ssmozgE9k/?p=3"),"keep part number");

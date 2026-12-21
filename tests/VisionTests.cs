@@ -157,6 +157,48 @@ namespace GuoGuo
             }
         }
 
+        static void CheckNearBearing()
+        {
+            // Six metres east. Turn the camera without changing either
+            // character's position or the video arrow, checking the actual
+            // rendered wave in front, left, behind and right of the avatar.
+            var screen = new Rectangle(0,0,960,540);
+            using (var source = Terrain(12,3,0,270,65))
+            using (var image = new Bitmap(screen.Width,screen.Height))
+            using (var g = Graphics.FromImage(image))
+            using (var nav = new Navigator())
+            foreach (int view in new[] { 0,90,180,270 })
+            using (var game = Terrain(12,0,0,75,view))
+            {
+                var local = MapFrame.Read(game);
+                var remote = MapFrame.Read(source);
+                var match = MapMatch.Find(local,remote);
+                Verify(match != null && match.Nearby && match.ShowBadge, "near match " + view);
+                int bearing = match.RelativeBearing(local.View);
+                int error = Math.Abs(bearing - (450-view)%360);
+                Verify(Math.Min(error,360-error)<15,"relative bearing " + view + " -> " + bearing);
+
+                nav.Observe(local,remote);
+                nav.Match(local,remote,null);
+                g.Clear(Color.Transparent);
+                nav.Draw(g,screen,Rectangle.Empty,false,true);
+                double theta = bearing*Math.PI/180;
+                // Sample the annulus outside the avatar and above the label.
+                // At least one of the two moving crests has alpha >= 50%.
+                int ahead=0, opposite=0;
+                for (int r=22; r<=35; r++)
+                foreach (int sign in new[] { 1,-1 })
+                {
+                    double offset = screen.Height*.23 + sign*r;
+                    var pixel = image.GetPixel((int)Math.Round(480+Math.Sin(theta)*offset),
+                        (int)Math.Round(270-Math.Cos(theta)*offset));
+                    if (pixel.A<50 || pixel.G-pixel.R<65) continue;
+                    if (sign>0) ahead++; else opposite++;
+                }
+                Verify(ahead>0 && opposite==0, "rotating proximity waves " + view);
+            }
+        }
+
         public static void Run()
         {
             CheckCompressedArrow();
@@ -164,6 +206,7 @@ namespace GuoGuo
             CheckClippedGuide();
             CheckTouchingMarker();
             CheckLocalDistance();
+            CheckNearBearing();
             Verify(Navigator.ArcWidth==30,"arc");
             using (var game = Terrain(12, 0, 0, 75, 180))
             using (var guide = Terrain(12, 32, -20, 150, 90))
@@ -197,24 +240,30 @@ namespace GuoGuo
                 var screen = new Rectangle(0, 0, 960, 540);
                 var map = new Rectangle(30, 12, 108, 108);
                 nav.Draw(g, screen, map, true, true);
-                Verify(nav.Active && nav.Obstacles.Length == 2, "arc and badge");
-                Verify(nav.Obstacles[1].Right < 480, "target east seen from south");
+                Verify(nav.Active && ProjectionTests.Ink(target,new Rectangle(0,0,160,160)), "arc");
+                Verify(ProjectionTests.Ink(target,new Rectangle(0,250,480,290)), "target east seen from south");
                 var player = new Rectangle(12, 250, 322, 278);
+                g.Clear(Color.Transparent);
                 nav.Draw(g, screen, map, false, true, player);
-                Verify(!nav.Obstacles[0].IntersectsWith(player), "badge clear of player");
+                Verify(!ProjectionTests.Ink(target,player) && ProjectionTests.Ink(target,screen), "badge clear of player");
                 nav.SetAvatar(null);
                 nav.Observe(MapFrame.Read(game), MapFrame.Read(game));
                 nav.Match(MapFrame.Read(game), MapFrame.Read(game), null);
+                g.Clear(Color.Transparent);
                 nav.Draw(g, screen, map, false, true);
-                Verify(nav.Obstacles.Length == 1 && nav.Obstacles[0].Top > 270, "near ripple");
+                Verify(!ProjectionTests.Ink(target,screen), "co-located badge hidden");
+                nav.Draw(g, screen, map, true, true);
+                Verify(ProjectionTests.Ink(target,new Rectangle(0,0,160,160)), "co-location keeps heading");
                 nav.Observe(MapFrame.Read(null), MapFrame.Read(null));
                 nav.Match(MapFrame.Read(null), MapFrame.Read(null), null);
                 nav.Observe(a, null);
                 Verify(nav.Arrow == -1,"never show local arrow when video is missing");
                 nav.Observe(a, MapFrame.Read(guide));
                 Verify(Math.Abs(nav.Arrow-150)<10, "only guide arrow");
+                g.Clear(Color.Transparent);
                 nav.Draw(g, screen, map, true, true);
-                Verify(nav.Active && nav.Obstacles.Length == 1, "video direction only");
+                Verify(nav.Active && ProjectionTests.Ink(target,new Rectangle(0,0,160,160)) &&
+                    !ProjectionTests.Ink(target,new Rectangle(0,160,960,380)), "video direction only");
             }
         }
     }

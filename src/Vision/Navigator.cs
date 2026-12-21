@@ -18,8 +18,6 @@ namespace GuoGuo
         TeyvatAtlas.Fix lastGame, lastVideo;
         long retryGame, retryVideo;
 
-        public Navigator() { Obstacles = new Rectangle[0]; }
-        public Rectangle[] Obstacles { get; private set; }
         public bool Active
         {
             get { lock(gate) return clock.ElapsedMilliseconds < arrowUntil ||
@@ -113,7 +111,9 @@ namespace GuoGuo
                 if (Timestamp >= deadline) return;
                 report = info;
                 expires = deadline;
-                position = result;
+                // Keep matching and reporting the layer even when the radar
+                // is hidden. The independent video heading remains visible.
+                position = result != null && result.ShowBadge ? result : null;
             }
         }
 

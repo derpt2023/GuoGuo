@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -100,25 +99,24 @@ namespace GuoGuo
                 overlay.Present(target, g =>
                 {
                     g.TranslateTransform(-area.X, -area.Y);
-                    var obstacles = new List<Rectangle>();
                     var window = Rectangle.Empty;
-                    if (player != null && player.Visible)
+                    if (player != null && player.Visible && player.WindowState != FormWindowState.Minimized)
                     {
                         window = player.Bounds;
                         window.Offset(-bounds.X,-bounds.Y);
-                        obstacles.Add(Rectangle.Inflate(window, 8, 8));
                     }
+                    // Paint the scrolling layer first. Our own indicators
+                    // naturally cover only their actual pixels, not a box.
+                    if (chatting) chat.Draw(g, screen, P, map, window, dt);
                     if (P.direction || P.radar || demo)
                     {
                         navigator.Draw(g, screen, map, demo || P.direction, demo || P.radar, window);
-                        obstacles.AddRange(navigator.Obstacles);
                         if (demo)
                         {
                             using (var pen = new Pen(Color.FromArgb(195, 1, 160, 130), 3))
                                 g.DrawEllipse(pen, map);
                         }
                     }
-                    obstacles.Add(Rectangle.Inflate(map, 18, 18));
                     if (toast || dialog.Enabled)
                     {
                         using (var font = new Font("Microsoft YaHei UI", 16, FontStyle.Bold, GraphicsUnit.Pixel))
@@ -129,10 +127,8 @@ namespace GuoGuo
                             var box = new Rectangle((bounds.Width - w)/2, 30, w, 41);
                             g.FillRectangle(bg, box);
                             g.DrawString(title, font, Brushes.White, box.X+16, box.Y+9);
-                            obstacles.Add(box);
                         }
                     }
-                    if (chatting) chat.Draw(g, screen, P, obstacles, dt);
                 });
             }
             catch (Exception ex) { overlay.Clear(); frameProblem = "投影失败 · " + ex.Message; }

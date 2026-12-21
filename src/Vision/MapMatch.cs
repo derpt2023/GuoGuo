@@ -17,6 +17,15 @@ namespace GuoGuo
         public readonly int Bearing;
         public readonly bool DifferentLayers;
         public int Metres { get { return (int)Math.Round(Distance * RadiusMetres); } }
+        // Keep the cut-off consistent with the integer distance on the badge.
+        // The direction of a sub-metre displacement is dominated by map noise.
+        public bool ShowBadge { get { return Metres > 1; } }
+        public bool Nearby { get { return Distance < .13; } }
+        public int RelativeBearing(int view)
+        {
+            return view < 0 ? Bearing : (Bearing - view + 360) % 360;
+        }
+
         public static MapMatch FromAtlas(double dx, double dy, bool differentLayers=false)
         {
             return new MapMatch(dx * MetresPerPixel / RadiusMetres, dy * MetresPerPixel / RadiusMetres, differentLayers);
@@ -32,7 +41,7 @@ namespace GuoGuo
 
         public MapMatch AtZoom(double zoom)
         {
-            return zoom > 1 ? new MapMatch(X / zoom, Y / zoom) : this;
+            return zoom > 1 ? new MapMatch(X / zoom, Y / zoom, DifferentLayers) : this;
         }
 
         internal MapMatch(double dx, double dy, bool differentLayers=false)
