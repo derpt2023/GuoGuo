@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
@@ -9,8 +10,22 @@ namespace GuoGuo
 
     // Read just the caption and option strips. Coordinates in the detector are
     // normalized to 720 lines, independent of the launcher's display scaling.
-    internal sealed class DialogReader
+    internal sealed class DialogReader : IDisposable
     {
+        // The game bounds are fixed until AutoDialog stops. Keep one pair
+        // of bitmaps per strip and share the large pixel array between them.
+        private sealed class Strip : IDisposable
+        {
+            internal Bitmap Source, Target;
+
+            public void Dispose()
+            {
+                if (Source != null) Source.Dispose();
+                if (Target != null) Target.Dispose();
+            }
+        }
+
+        private readonly Strip caption = new Strip(), choices = new Strip();
         private readonly bool starRail;
         private readonly double scale;
         private readonly Rectangle client;
@@ -25,28 +40,36 @@ namespace GuoGuo
             scale = client.Height / 720.0;
         }
 
+        public void Dispose()
+        {
+            caption.Dispose();
+            choices.Dispose();
+        }
+
         // Passing an image instead of a live desktop allows deterministic tests.
-        private void Read(Rectangle region, Bitmap image)
+        private void Read(Strip strip, Rectangle region, Bitmap image)
         {
             sample = region;
             width = (int)Math.Round(region.Width / scale);
             height = (int)Math.Round(region.Height / scale);
-            using (var source = new Bitmap(region.Width, region.Height))
-            using (var target = new Bitmap(width, height))
+            if (strip.Source == null) strip.Source = new Bitmap(region.Width, region.Height, PixelFormat.Format32bppRgb);
+            if (strip.Target == null) strip.Target = new Bitmap(width, height);
+            using (var graphics = Graphics.FromImage(strip.Source))
             {
-                using (var graphics = Graphics.FromImage(source))
-                {
-                    if (image == null) graphics.CopyFromScreen(region.Location, Point.Empty, region.Size);
-                    else graphics.DrawImage(image, new Rectangle(Point.Empty, region.Size), region, GraphicsUnit.Pixel);
-                }
-                using (var graphics = Graphics.FromImage(target))
-                    graphics.DrawImage(source, 0, 0, width, height);
-                pixels = new int[width * height];
-                var data = target.LockBits(new Rectangle(0, 0, width, height),
-                                           ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-                try { Marshal.Copy(data.Scan0, pixels, 0, pixels.Length); }
-                finally { target.UnlockBits(data); }
+                graphics.CompositingMode = CompositingMode.SourceCopy;
+                if (image == null) graphics.CopyFromScreen(region.Location, Point.Empty, region.Size);
+                else graphics.DrawImage(image, new Rectangle(Point.Empty, region.Size), region, GraphicsUnit.Pixel);
             }
+            using (var graphics = Graphics.FromImage(strip.Target))
+            {
+                graphics.CompositingMode = CompositingMode.SourceCopy;
+                graphics.DrawImage(strip.Source, 0, 0, width, height);
+            }
+            if (pixels == null || pixels.Length < width * height) pixels = new int[width * height];
+            var data = strip.Target.LockBits(new Rectangle(0, 0, width, height),
+                                             ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try { Marshal.Copy(data.Scan0, pixels, 0, width * height); }
+            finally { strip.Target.UnlockBits(data); }
         }
 
         private Point ScreenPoint(int x, int y)
@@ -62,11 +85,11 @@ namespace GuoGuo
             if (client.Height < 480 || aspect < 1.3 || aspect > 2.6) return DialogKind.None;
             int half = (int)Math.Round(144 * scale);
             int rows = (int)Math.Round(216 * scale);
-            Read(new Rectangle(client.Left + client.Width / 2 - half, client.Bottom - rows, half * 2, rows), image);
+            Read(caption, new Rectangle(client.Left + client.Width / 2 - half, client.Bottom - rows, half * 2, rows), image);
             if (!Caption()) return DialogKind.None;
             if (Advance(out point)) return DialogKind.Next;
             if (!options) return DialogKind.None;
-            Read(new Rectangle(client.Left + client.Width * 59 / 100, client.Top + client.Height / 4,
+            Read(choices, new Rectangle(client.Left + client.Width * 59 / 100, client.Top + client.Height / 4,
                 client.Width * 32 / 100, client.Height * 54 / 100), image);
             if (Choice(out point)) return DialogKind.Option;
             return DialogKind.None;

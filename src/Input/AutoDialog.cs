@@ -9,15 +9,16 @@ namespace GuoGuo
     // Session-only. Arming requires the game itself to be in the foreground.
     internal sealed class AutoDialog : IDisposable
     {
-        private readonly Timer timer = new Timer { Interval = 100 };
+        private readonly Timer timer = new Timer { Interval = 15 };
         private readonly Stopwatch elapsed = Stopwatch.StartNew();
+        private readonly MouseInput[] clicks = { new MouseInput(2), new MouseInput(4) };
+        private DialogReader reader;
+        private DialogCadence cadence;
         private IntPtr target;
         private Rectangle bounds;
         private bool starRail;
-        private DialogKind previous;
         private Point lastPoint, originalCursor;
         private bool restore;
-        private long sampleAt;
 
         public bool SelectOptions { get; set; }
         public string Status { get; private set; }
@@ -41,7 +42,8 @@ namespace GuoGuo
                     return;
                 }
                 Status = "等待对白";
-                sampleAt = 0;
+                reader = new DialogReader(bounds, starRail);
+                cadence = new DialogCadence(bounds.Height);
                 timer.Start();
             }
         }
@@ -64,7 +66,7 @@ namespace GuoGuo
         {
             if (!restore) return;
             restore = false;
-            if (Cursor.Position == lastPoint && StillFocused()) Cursor.Position = originalCursor;
+            if (Cursor.Position == lastPoint && !ManualInput() && StillFocused()) Cursor.Position = originalCursor;
         }
 
         private void Stop(string reason)
@@ -72,7 +74,9 @@ namespace GuoGuo
             timer.Stop();
             RestoreCursor();
             target = IntPtr.Zero;
-            previous = DialogKind.None;
+            if (reader != null) reader.Dispose();
+            reader = null;
+            cadence = null;
             Status = reason;
         }
 
@@ -93,33 +97,32 @@ namespace GuoGuo
             if (!StillFocused()) { Stop("游戏失焦或窗口变化，已关闭"); return; }
             RestoreCursor();
             if (Hotkeys.IsDown(27)) { Stop("已关闭"); return; }
-            if (elapsed.ElapsedMilliseconds < sampleAt) return;
-            sampleAt = elapsed.ElapsedMilliseconds + 200;
-            if (ManualInput()) { previous = DialogKind.None; return; }
+            long started = elapsed.ElapsedMilliseconds;
+            if (ManualInput()) { cadence.Interrupt(started); return; }
+            if (!cadence.Due(started)) return;
 
             DialogKind kind;
             Point point;
             try
             {
-                kind = new DialogReader(bounds, starRail).Detect(null, SelectOptions, out point);
+                kind = reader.Detect(null, SelectOptions, out point);
             }
             catch (System.ComponentModel.Win32Exception) { Stop("无法读取游戏画面"); return; }
             catch (ExternalException) { Stop("画面不可用，已关闭"); return; }
             catch (ArgumentException) { Stop("窗口区域无效，已关闭"); return; }
 
-            // Require the marker to survive two independent captures at the same
-            // position. Never click a fallback coordinate when detection fails.
-            int tolerance = Math.Max(5, bounds.Height / 85);
-            bool stable = previous == kind && Math.Abs(point.X - lastPoint.X) <= tolerance
-                                           && Math.Abs(point.Y - lastPoint.Y) <= tolerance;
-            previous = kind;
-            lastPoint = point;
-            if (kind == DialogKind.None) { Status = "等待对白"; return; }
-            if (!stable) return;
-            previous = DialogKind.None;
+            if (kind == DialogKind.None) Status = "等待对白";
+            if (!cadence.Observe(elapsed.ElapsedMilliseconds, kind, point)) return;
             if (!bounds.Contains(point) || !StillFocused()) { Stop("游戏失焦，已关闭"); return; }
-            if (!GameWindow.CanClick(target, point)) { Status = "对白被遮挡"; return; }
-            if (ManualInput()) return;
+            if (!GameWindow.CanClick(target, point))
+            {
+                cadence.Interrupt(elapsed.ElapsedMilliseconds);
+                Status = "对白被遮挡";
+                return;
+            }
+            if (Hotkeys.IsDown(27)) { Stop("已关闭"); return; }
+            if (ManualInput()) { cadence.Interrupt(elapsed.ElapsedMilliseconds); return; }
+            lastPoint = point;
             originalCursor = Cursor.Position;
             Cursor.Position = point;
             restore = true;
@@ -128,14 +131,13 @@ namespace GuoGuo
                 Stop("点击位置不可用，已关闭");
                 return;
             }
-            var clicks = new[] { new MouseInput(2), new MouseInput(4) };
             if (SendInput(2, clicks, Marshal.SizeOf(typeof(MouseInput))) != 2)
             {
                 Stop("系统未接受点击，已关闭");
                 return;
             }
             Status = kind == DialogKind.Next ? "已继续对白" : "已选择选项";
-            sampleAt = elapsed.ElapsedMilliseconds + (kind == DialogKind.Next ? 560 : 1200);
+            cadence.Clicked(elapsed.ElapsedMilliseconds);
         }
 
         // INPUT_MOUSE is the largest variant of Win32 INPUT on both x86 and x64.

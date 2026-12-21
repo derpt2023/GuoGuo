@@ -348,7 +348,7 @@ function tools() {
       option(
         'dialog',
         '允许启用自动对话',
-        '仅在原神或星穹铁道前台按 ' + keyLabel('dialog') + ' 开始或停止，切换窗口后自动停止。'
+        '在原神或星穹铁道中按 ' + keyLabel('dialog') + ' 启停。识别到继续标记后快速连点，切出游戏自动停止。'
       ) +
         option('selectOptions', '自动选择普通选项', '允许程序选择识别出的靠上选项，默认关闭。') +
         '<div class="meta" id="talk"></div>'

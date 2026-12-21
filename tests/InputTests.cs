@@ -25,6 +25,7 @@ namespace GuoGuo
             CheckChatBindings();
             CheckRawKeys();
             CheckPresses();
+            CheckDialogCadence();
             defaults["toggle"] = "Ctrl+Alt+F6，X1, Pad:LT+RS";
             Require(Hotkeys.Validate(defaults) == null, "combined bindings");
             defaults["toggle"] = "";
@@ -198,12 +199,57 @@ namespace GuoGuo
             }
         }
 
+        private static void CheckDialogCadence()
+        {
+            var marker = new Point(960, 1005);
+            var bubble = new Point(1326, 675);
+            var next = new DialogCadence(1080);
+            long last = -100;
+            int clicks = 0;
+            for (long now = 0; now < 1000; now += 15)
+            {
+                if (!next.Due(now) || !next.Observe(now, DialogKind.Next, marker)) continue;
+                Require(now - last >= 70, "minimum real time between clicks");
+                clicks++;
+                last = now;
+                next.Clicked(now);
+            }
+            Require(clicks >= 12 && clicks <= 14, "sustained dialogue speed");
+            Require(!next.Observe(1500, DialogKind.Next, marker), "no catch-up after a stall");
+            Require(!next.Observe(1505, DialogKind.Next, marker), "require separate frames");
+            Require(!next.Observe(1800, DialogKind.Next, marker), "discard stale confirmation");
+            next.Interrupt(1810);
+            Require(!next.Observe(1850, DialogKind.Next, marker), "discard interrupted confirmation");
+            Require(!next.Observe(1880, DialogKind.None, Point.Empty), "stop when marker vanishes");
+            Require(!next.Observe(1980, DialogKind.Next, marker), "fresh pair after missing marker");
+            Require(!next.Observe(2010, DialogKind.Next, bubble), "moving target");
+            Require(!next.Observe(2040, DialogKind.Option, bubble), "changed action");
+            Require(next.Observe(2070, DialogKind.Option, bubble), "confirmed choice");
+            next.Clicked(2070);
+            Require(!next.Observe(2200, DialogKind.None, Point.Empty), "one missed option frame");
+            Require(!next.Observe(2300, DialogKind.Option, bubble) &&
+                    !next.Observe(2500, DialogKind.Option, bubble) &&
+                    !next.Observe(2600, DialogKind.Option, bubble), "do not repeat a visible choice");
+            var other = new Point(bubble.X, bubble.Y + 70);
+            Require(!next.Observe(2700, DialogKind.Option, other) &&
+                    next.Observe(2730, DialogKind.Option, other), "allow different confirmed choice");
+            next.Clicked(2730);
+            Require(!next.Observe(2770, DialogKind.Next, marker) &&
+                    next.Observe(2800, DialogKind.Next, marker), "resume regular dialogue immediately");
+            next.Clicked(2800);
+            Require(!next.Observe(2840, DialogKind.Option, other) &&
+                    !next.Observe(2940, DialogKind.Option, other), "enforce separate option cooldown");
+            Require(!next.Observe(3140, DialogKind.Option, other) &&
+                    next.Observe(3170, DialogKind.Option, other), "rearm after choice disappears");
+        }
+
         // Synthetic patches only. No game, desktop capture, input hooks or clicks.
         private static void AssertFrame(bool rail, int height, bool caption, bool marker, bool choice,
                                         bool enabled, DialogKind expected)
         {
             float scale = height / 720f;
             using (var image = new Bitmap(height * 16 / 9, height))
+            using (var reader = new DialogReader(new Rectangle(Point.Empty, image.Size), rail))
             using (var gold = new SolidBrush(rail ? Color.FromArgb(220, 197, 155) : Color.FromArgb(251, 194, 26)))
             {
                 using (var g = Graphics.FromImage(image))
@@ -234,11 +280,14 @@ namespace GuoGuo
                     }
                 }
                 Point hit;
-                var kind = new DialogReader(new Rectangle(Point.Empty, image.Size), rail).Detect(image, enabled, out hit);
+                var kind = reader.Detect(image, enabled, out hit);
                 Require(kind == expected, string.Format("dialog rail={0} height={1} expected {2}, got {3}",
                                                         rail, height, expected, kind));
                 if (kind == DialogKind.Option) Require(Math.Abs(hit.X / scale - 884) < 7, "option center");
                 if (kind == DialogKind.Next) Require(Math.Abs(hit.Y / scale - 670) < 7, "marker center");
+                Require(reader.Detect(image, enabled, out hit) == expected, "reusable capture buffers");
+                using (var g = Graphics.FromImage(image)) g.Clear(Color.Black);
+                Require(reader.Detect(image, enabled, out hit) == DialogKind.None, "no stale capture");
             }
         }
 
