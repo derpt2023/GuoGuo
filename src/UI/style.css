@@ -585,6 +585,20 @@ output {
 .chatbox {
   flex: 1;
 }
+.chat-screen {
+  position: relative;
+  width: 72px;
+  aspect-ratio: 16 / 9;
+  border: 1px solid #bad4cf;
+  border-radius: 6px;
+  background: #f4f8f8;
+  overflow: hidden;
+}
+.chat-screen span {
+  position: absolute;
+  inset-inline: 0;
+  background: repeating-linear-gradient(#32b59e 0 2px, #c8f1e8 2px 5px);
+}
 canvas {
   display: block;
   max-width: 100%;

@@ -286,25 +286,17 @@ function tools() {
       top +
       block(
         '视频与直播弹幕',
-        option('danmaku', '弹幕投射', '同时开启 B 站弹幕后，弹幕只在游戏里滚动，从小地图、雷达和浮窗下方穿过。关闭投射可恢复浮窗弹幕。') +
+        option('danmaku', '弹幕投射', '同时开启 B 站弹幕后，弹幕只在游戏里滚动。关闭投射可恢复浮窗弹幕。') +
           row(
-            '显示区域',
+            '显示位置',
             '',
-            '<select data-field="chatArea" aria-label="显示区域">' +
-              Object.entries({ top: '屏幕上方', bottom: '屏幕下方', full: '整个屏幕' })
-                .map(
-                  ([value, label]) =>
-                    '<option value="' +
-                    value +
-                    '" ' +
-                    (value === prefs.chatArea ? 'selected' : '') +
-                    '>' +
-                    label +
-                    '</option>'
-                )
-                .join('') +
-              '</select>'
+            `<span class="chat-screen" aria-hidden="true"><span style="${prefs.chatArea}:0;height:${prefs.chatDensity}%"></span></span>
+             <select data-field="chatArea" aria-label="显示位置">
+               <option value="top">屏幕上方</option>
+               <option value="bottom" ${prefs.chatArea === 'bottom' ? 'selected' : ''}>屏幕下方</option>
+             </select>`
           ) +
+          slider('chatDensity', '弹幕密度', 5, 100, '%', '按画面高度设置弹幕区域，至少一行。100% 为全屏。') +
           slider('chatOpacity', '不透明度', 10, 100, '%') +
           slider('chatSize', '字号', 14, 54, ' px') +
           slider('chatSpeed', '滚动速度', 50, 360, ' px/s'),
@@ -527,6 +519,7 @@ document.addEventListener('input', (e) => {
   if (el.type === 'range') {
     const output = el.nextElementSibling;
     output.textContent = rangeLabel(el.dataset.field, el.value, output.dataset.unit);
+    if (el.dataset.field === 'chatDensity') $('.chat-screen span').style.height = el.value + '%';
   }
 });
 document.addEventListener('change', (e) => {

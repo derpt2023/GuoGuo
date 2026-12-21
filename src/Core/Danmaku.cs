@@ -139,8 +139,7 @@ namespace GuoGuo
         internal static Rectangle Band(Rectangle screen, Preferences p)
         {
             int height = p.chatSize + 14, margin = 18;
-            int limit = p.chatArea == "full" ? screen.Height - margin * 2 :
-                Math.Max(height, (int)(screen.Height * .38));
+            int limit = Math.Max(height, Math.Min(screen.Height - margin * 2, screen.Height * p.chatDensity / 100));
             int top = p.chatArea == "bottom" ? screen.Bottom - margin - limit : screen.Top + margin;
             return new Rectangle(screen.Left, top, screen.Width, limit);
         }

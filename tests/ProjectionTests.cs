@@ -2,6 +2,9 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.IO;
+using System.Threading.Tasks;
+using Microsoft.Web.WebView2.Core;
 
 namespace GuoGuo
 {
@@ -107,6 +110,33 @@ namespace GuoGuo
             }
         }
 
+        static void CheckDensity(Rectangle screen)
+        {
+            var p = Store.ParseLibrary("{\"prefs\":{\"chatArea\":\"bottom\"}}").prefs;
+            Check(p.chatDensity == 38 && Danmaku.Band(screen, p).Bottom == screen.Bottom - 18, "old lower band");
+            p = Store.ParseLibrary("{\"prefs\":{\"chatArea\":\"full\"}}").prefs;
+            Check(p.chatDensity == 100 && Danmaku.Band(screen, p).Height == screen.Height - 36, "old full screen");
+            p.chatDensity = -1;
+            p.Validate();
+            Check(p.chatDensity == 5 && Danmaku.Band(screen, p).Height == p.chatSize + 14, "at least one row");
+            using (var chat = new Danmaku())
+            using (var image = new Bitmap(screen.Width, screen.Height))
+            using (var g = Graphics.FromImage(image))
+            {
+                for (int i = 0; i < 5; i++) chat.Enqueue("一行弹幕");
+                chat.Draw(g, screen, p, Rectangle.Empty, Rectangle.Empty, .6);
+                Check(Ink(image, new Rectangle(570,18,70,38)) &&
+                    !Ink(image, new Rectangle(570,56,70,304)), "low density restricts rows");
+                p.chatArea = "bottom";
+                p.chatDensity = 25;
+                g.Clear(Color.Transparent);
+                chat.Draw(g, screen, p, Rectangle.Empty, Rectangle.Empty, .6);
+                var band = Danmaku.Band(screen, p);
+                Check(band.Top == 252 && Ink(image, new Rectangle(570,290,70,38)) &&
+                    !Ink(image, new Rectangle(0,0,640,252)), "lower quarter and second row");
+            }
+        }
+
         static void CheckPause(Rectangle screen)
         {
             var p = new Preferences { chatSpeed = 100 };
@@ -153,6 +183,7 @@ namespace GuoGuo
             var prefs = new Preferences { chatSpeed=320, chatSize=24 };
             CheckMotion(screen);
             CheckPause(screen);
+            CheckDensity(screen);
             CheckForeground(screen,prefs);
             using (var lines = new Danmaku())
             using (var control = new Danmaku())
@@ -203,6 +234,30 @@ namespace GuoGuo
                         Check(surface.GetPixel(x,y)==reference.GetPixel(x,y), "uninterrupted horizontal motion");
                 }
             }
+        }
+
+        public static async Task Preview(CoreWebView2 core, string root)
+        {
+            await core.ExecuteScriptAsync("go('tools'); $('[data-value=chat]').click()");
+            await Task.Delay(150);
+            using (var file = File.Create(".cache/chat.png"))
+                await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
+            Check(await core.ExecuteScriptAsync(@"(()=>{
+                const el = $('[data-field=chatDensity]');
+                if (el.value !== '38') return false;
+                el.value = 25;
+                el.dispatchEvent(new Event('input', { bubbles:true }));
+                const band = $('.chat-screen span');
+                const ok = el.nextElementSibling.textContent === '25%' && band.style.height === '25%' &&
+                    band.offsetWidth === band.parentNode.clientWidth;
+                el.dispatchEvent(new Event('change', { bubbles:true }));
+                return ok && $('#page').scrollWidth === $('#page').clientWidth;
+            })()") == "true", "density live preview");
+            await Task.Delay(250);
+            Check(new Store(root).Data.prefs.chatDensity == 25, "saved density");
+            await core.ExecuteScriptAsync("$('[data-act=preview]').click()");
+            await Task.Delay(600);
+            Console.WriteLine("PASS comment density preview and persistence");
         }
     }
 }

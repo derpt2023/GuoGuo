@@ -34,7 +34,7 @@ namespace GuoGuo
         public bool danmaku = false, dialog, selectOptions, minimize = false, global = false;
         public const int DefaultBadgeOpacity = 100, DefaultNearBadgeOpacity = 75;
         public int badgeOpacity = DefaultBadgeOpacity, nearBadgeOpacity = DefaultNearBadgeOpacity;
-        public int opacity = 95, chatOpacity = 90, chatSize = 24, chatSpeed = 125;
+        public int opacity = 95, chatOpacity = 90, chatSize = 24, chatSpeed = 125, chatDensity = 38;
         public string chatArea = "top";
         public MapRegion gameMap = new MapRegion(), videoMap = new MapRegion();
         public Dictionary<string,string> keys = Hotkeys.Defaults;
@@ -65,7 +65,9 @@ namespace GuoGuo
             chatOpacity = Math.Max(10, Math.Min(100, chatOpacity));
             chatSize = Math.Max(14, Math.Min(54, chatSize));
             chatSpeed = Math.Max(50, Math.Min(360, chatSpeed));
-            if (chatArea != "bottom" && chatArea != "full") chatArea = "top";
+            // The former full-screen preset is the upper end of the new slider.
+            chatDensity = chatArea == "full" ? 100 : Math.Max(5, Math.Min(100, chatDensity));
+            if (chatArea != "bottom") chatArea = "top";
         }
     }
 
