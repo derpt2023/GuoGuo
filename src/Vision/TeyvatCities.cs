@@ -12,9 +12,12 @@ namespace GuoGuo
     {
         readonly CitySheet cities;
         readonly Lazy<TeyvatAtlas> cityAtlas;
+        readonly string directory;
+        TeyvatAtlas nearby;
+        Fix nearbyOrigin, recentGame, recentGuide;
 
-        // The city overlays have their own, magnified map art. Pack their reduced
-        // pixels together for a single coarse search, then map back to Teyvat.
+        // City and underground overlays have magnified, independent map art.
+        // Pack reduced pixels for one coarse search, then map back to Teyvat.
         sealed class City
         {
             public string LayerId { get; set; }
@@ -34,15 +37,18 @@ namespace GuoGuo
             public readonly List<City> Layers=new List<City>();
         }
 
-        static TeyvatAtlas LoadCities(string directory)
+        static TeyvatAtlas LoadCities(string directory,Fix origin=null)
         {
             try
             {
                 // BetterGI's 22 x 19 Teyvat atlas places the world origin at
                 // column 16, row 12, measured in 256-pixel tiles.
                 var sheet=new CitySheet { OriginX=4096,OriginY=3072 };
-                var metadata=new List<string>(Directory.GetFiles(directory,"city*_info.json"));
-                metadata.Add(Path.Combine(directory,"template_match_studio_cities.json"));
+                bool floor=origin!=null;
+                var metadata=new List<string>(Directory.GetFiles(directory,floor ? "layer_map*info*.json" : "city*_info.json"));
+                metadata.Add(Path.Combine(directory,floor ? "template_match_studio_layers.json" : "template_match_studio_cities.json"));
+                double px=floor ? (sheet.OriginX-origin.WorldX)*4 : 0;
+                double py=floor ? (sheet.OriginY-origin.WorldY)*4 : 0;
                 var names=new HashSet<string>();
                 var blocks=new List<byte[]>();
                 int x=60,y=60,row=0;
@@ -55,8 +61,11 @@ namespace GuoGuo
                     if (list==null) continue;
                     foreach (var city in list)
                     {
-                        if (city==null || city.Scale!=3 || !Regex.IsMatch(city.LayerId??"", @"^City_[0-9]+\z") ||
+                        if (city==null || (city.Scale!=3 && !(floor && city.Scale==2)) ||
+                            !Regex.IsMatch(city.LayerId??"",floor ? @"^LayeredMap_[0-9]+(_-?[0-9]+)?\z" : @"^City_[0-9]+\z") ||
                             !names.Add(city.LayerId)) continue;
+                        if(floor && (city.Left<px-60 || city.Top<py-60 || city.Left>px+700 ||
+                            city.Top>py+700 || blocks.Count>=10)) continue;
                         string image=Path.Combine(directory,city.LayerId+"_gray.webp");
                         if (!File.Exists(image)) continue;
                         int w,h;
@@ -64,6 +73,7 @@ namespace GuoGuo
                         try { block=CityDecoder.Read(image,city,out w,out h); }
                         catch (COMException) { continue; }
                         if (block==null || w>sheet.Width-120) continue;
+                        if(floor && (city.Left-px>w*city.StepX*4+60 || city.Top-py>h*city.StepY*4+60)) continue;
                         if (x+w>sheet.Width-60) { x=60; y+=row+8; row=0; }
                         if (y+h>8000) continue;
                         city.Bounds=new Rectangle(x,y,w,h);
@@ -147,7 +157,8 @@ namespace GuoGuo
                 double x=cities.OriginX-city.Left/4+(match.WorldX-r.Left)*city.StepX;
                 double y=cities.OriginY-city.Top/4+(match.WorldY-r.Top)*city.StepY;
                 return new Fix { X=(int)Math.Round(x),Y=(int)Math.Round(y), preciseX=x,preciseY=y,
-                    Scale=city.Scale,Score=match.Score,cityX=match.X,cityY=match.Y,diameter=match.diameter };
+                    IsFloor=city.LayerId.StartsWith("LayeredMap_",StringComparison.Ordinal),
+                    Scale=city.Scale,Score=match.Score,cityX=match.X,cityY=match.Y,diameter=match.diameter,layer=this };
             }
             return null;
         }

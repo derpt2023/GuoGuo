@@ -32,6 +32,16 @@ namespace GuoGuo
         // over the tail distinguishes the two rear corners from the tip.
         internal static int Read(byte[] pixels, out bool cyan, out double offsetX, out double offsetY)
         {
+            int angle = Read(pixels, false, out cyan, out offsetX, out offsetY);
+            if (angle >= 0) return angle;
+            bool core;
+            angle = Read(pixels, true, out core, out offsetX, out offsetY);
+            cyan |= core;
+            return angle;
+        }
+
+        static int Read(byte[] pixels, bool core, out bool cyan, out double offsetX, out double offsetY)
+        {
             offsetX = offsetY = 0;
             var mask = new float[Side * Side];
             var light = new float[Side * Side];
@@ -43,6 +53,7 @@ namespace GuoGuo
                 int excess = Math.Min(pixels[i], pixels[i + 1]) - pixels[i + 2];
                 float weight = Math.Min(1, Math.Max(0, (excess - 48) / 130f)) *
                                Math.Min(1, Math.Max(0, (pixels[i] - 120) / 70f));
+                if (core) weight *= Math.Min(1, Math.Max(0, (pixels[i+1] - 150) / 46f));
                 mask[y * Side + x] = weight;
                 light[y * Side + x] = (29*pixels[i]+150*pixels[i+1]+77*pixels[i+2]) / 256f;
                 mass += weight;

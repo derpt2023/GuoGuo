@@ -94,7 +94,7 @@ namespace GuoGuo
             for(int i=0;i<count;i++)
                 energy+=details[i].Dx*details[i].Dx+details[i].Dy*details[i].Dy;
             double consistency=patch.Correlation(x,y,d)/Math.Sqrt(energy);
-            if(consistency<.40) return null;
+            if(consistency<.56) return null;
             fix.preciseX=fix.X+x+.5;
             fix.preciseY=fix.Y+y+.5;
             fix.diameter=d;

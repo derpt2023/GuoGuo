@@ -139,11 +139,30 @@ namespace GuoGuo
             }
         }
 
+        static void CheckTouchingMarker()
+        {
+            using (var frame = new Bitmap(640,360))
+            using (var source = Terrain(12, 0, 0, 260, 310, true))
+            {
+                using (var g = Graphics.FromImage(frame))
+                using (var pin = new SolidBrush(Color.FromArgb(12,142,210)))
+                {
+                    g.DrawImageUnscaled(source, -2, -7);
+                    g.FillEllipse(pin, 95, 97, 13, 14);
+                }
+                MapFrame guide;
+                var old = new MapRegion { x=14.96, y=26.44, size=55.82 };
+                using (var crop = Frames.GuideMap(frame, old, out guide))
+                    Verify(guide != null && Math.Abs(guide.Arrow-260)<=15, "blue marker touching arrow");
+            }
+        }
+
         public static void Run()
         {
             CheckCompressedArrow();
             CheckEditedGuide();
             CheckClippedGuide();
+            CheckTouchingMarker();
             CheckLocalDistance();
             Verify(Navigator.ArcWidth==30,"arc");
             using (var game = Terrain(12, 0, 0, 75, 180))

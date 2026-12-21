@@ -12,13 +12,21 @@ namespace GuoGuo
     {
         internal static Bitmap Find(Bitmap frame, out MapFrame map)
         {
+            var crop = Find(frame, false, out map);
+            // A blue waypoint or ore marker may touch a wing. Restrict the
+            // second pass to the bright turquoise core to split the two.
+            return crop ?? Find(frame, true, out map);
+        }
+
+        static Bitmap Find(Bitmap frame, bool core, out MapFrame map)
+        {
             map = null;
             var region = new Rectangle(0, 0, Math.Min(frame.Width, frame.Height * 46 / 100),
                 frame.Height * 46 / 100);
             if (region.Width < 24 || region.Height < 24) return null;
             int stride = Math.Max(1, frame.Height / 400);
             int w = region.Width / stride, h = region.Height / stride;
-            bool[] mask = Cyan(frame, region, w, h, stride);
+            bool[] mask = Cyan(frame, region, w, h, stride, core);
             int[] queue = new int[mask.Length];
             var candidates = new List<Rectangle>();
             for (int p = w + 1; p < mask.Length - w - 1; p++)
@@ -96,7 +104,7 @@ namespace GuoGuo
             return crop;
         }
 
-        static bool[] Cyan(Bitmap frame, Rectangle region, int w, int h, int stride)
+        static bool[] Cyan(Bitmap frame, Rectangle region, int w, int h, int stride, bool core)
         {
             var mask = new bool[w * h];
             var line = new byte[region.Width * 4];
@@ -111,7 +119,8 @@ namespace GuoGuo
                     {
                         int i = x * stride * 4;
                         int b = line[i], g = line[i + 1], r = line[i + 2];
-                        mask[y * w + x] = b >= 174 && g >= 114 && b >= g - 20 && Math.Min(b, g) - r >= 78;
+                        mask[y * w + x] = b >= 174 && g >= (core ? 180 : 114) &&
+                            b >= g - 20 && Math.Min(b, g) - r >= 78;
                     }
                 }
             }

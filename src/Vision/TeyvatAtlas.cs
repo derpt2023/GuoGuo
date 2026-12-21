@@ -67,7 +67,11 @@ namespace GuoGuo
                 }
                 finally { bitmap.UnlockBits(data); }
             }
-            if (sheet == null) cityAtlas = new Lazy<TeyvatAtlas>(() => LoadCities(Path.GetDirectoryName(Path.GetFullPath(path))));
+            if (sheet == null)
+            {
+                directory=Path.GetDirectoryName(Path.GetFullPath(path));
+                cityAtlas=new Lazy<TeyvatAtlas>(() => LoadCities(directory));
+            }
             columns = width / Step; rows = height / Step;
             small = new byte[columns * rows];
             for(int y=0;y<rows;y++)
@@ -95,10 +99,12 @@ namespace GuoGuo
         {
             public int X, Y;
             public double Score, Scale = 1;
+            public bool IsFloor;
             public double WorldX { get { return preciseX; } }
             public double WorldY { get { return preciseY; } }
             internal double preciseX, preciseY, diameter;
             internal int cityX, cityY;
+            internal TeyvatAtlas layer;
             public override string ToString() { return X+","+Y+" "+Score.ToString("0.000"); }
         }
 
@@ -167,21 +173,50 @@ namespace GuoGuo
             return best;
         }
 
-        internal Fix Search(MapFrame map,double diameter,Fix previous,bool edited=false)
+        internal Fix Search(MapFrame map,double diameter,Fix previous,bool edited=false,Fix reference=null)
         {
             if(map==null || !(diameter>=45 && diameter<=124)) return null;
-            bool cityFirst=previous!=null ? previous.Scale>1 : edited && cityAtlas.IsValueCreated;
+            Fix found=Locate(map,diameter,previous,edited,reference);
+            if(found!=null)
+            {
+                if(edited) recentGuide=found;
+                else recentGame=found;
+            }
+            return found;
+        }
+
+        Fix Locate(MapFrame map,double diameter,Fix previous,bool edited,Fix reference)
+        {
+            bool cityFirst=previous!=null ? previous.Scale>1 && !previous.IsFloor : edited && cityAtlas.IsValueCreated;
             if(previous!=null && previous.diameter>=45 && previous.diameter<=124)
             {
                 // Only seed the local search with the last fix. Re-estimate
                 // absolute position and zoom from this frame, never integrate
                 // deltas. A lost lock restarts at the nominal HUD diameter.
-                var layer=cityFirst ? cityAtlas.Value : this;
-                if(layer!=null)
+                var layer=previous.layer ?? this;
+                Fix track=layer.Track(map,previous,previous.diameter);
+                if(track==null && edited)
+                    track=layer.Track(map,previous,previous.diameter*.94) ??
+                        layer.Track(map,previous,previous.diameter*1.06);
+                if(track!=null && track.diameter>=diameter*(edited ? .68 : .91) &&
+                    track.diameter<=diameter*(edited ? 1.24 : 1.09)) return track;
+            }
+            // Underground maps have their own scale and terrain. Decode the
+            // nearby floors only on loss of lock, and reuse that sheet while
+            // crossing the entrance or waiting through a transition animation.
+            Fix origin=previous ?? reference ?? (edited ? recentGuide ?? recentGame : recentGame ?? recentGuide);
+            if(origin!=null)
+            {
+                if(nearbyOrigin==null || Math.Abs(origin.WorldX-nearbyOrigin.WorldX)>12 ||
+                    Math.Abs(origin.WorldY-nearbyOrigin.WorldY)>12)
                 {
-                    Fix track=layer.Track(map,previous);
-                    if(track!=null && track.diameter>=diameter*(edited ? .68 : .91) &&
-                        track.diameter<=diameter*(edited ? 1.24 : 1.09)) return track;
+                    nearby=LoadCities(directory,origin);
+                    nearbyOrigin=origin;
+                }
+                if(nearby!=null)
+                {
+                    Fix floor=nearby.MatchLayer(map,diameter,edited);
+                    if(floor!=null) return floor;
                 }
             }
             if(cityFirst && cityAtlas.Value!=null)
@@ -194,14 +229,15 @@ namespace GuoGuo
             return cityAtlas.Value.MatchLayer(map,diameter,edited);
         }
 
-        Fix Track(MapFrame map,Fix previous)
+        Fix Track(MapFrame map,Fix previous,double pitch)
         {
-            var fine=Make(map,previous.diameter,1,width);
+            if(pitch<45 || pitch>124) return null;
+            var fine=Make(map,pitch,1,width);
             if(fine.Points.Length<32 || fine.Power<3500) return null;
             Fix tracked=cities==null ? Refine(fine,previous.X,previous.Y,12)
                 : Refine(fine,previous.cityX,previous.cityY,16);
             if(tracked.Score<=.44) return null;
-            Fix fix=Register(map,tracked,previous.diameter);
+            Fix fix=Register(map,tracked,pitch);
             return cities==null ? fix : CityPosition(fix);
         }
 
