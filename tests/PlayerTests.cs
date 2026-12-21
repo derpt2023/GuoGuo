@@ -110,6 +110,16 @@ namespace GuoGuo
               window.v = document.querySelector('video');
               Object.defineProperties(v,{videoWidth:{value:640}, readyState:{value:4}, duration:{value:123.5,writable:true},
                 currentTime:{value:0,writable:true}, paused:{value:false,writable:true}});
+              if (location.search.startsWith('?startup')) {
+                window.attempts=0;
+                v.paused=true;
+                v.pause=()=>{v.paused=true};
+                v.play=async ()=>{
+                  if (++attempts===1) throw new DOMException('autoplay','NotAllowedError');
+                  v.paused=false;
+                  if (attempts===2) setTimeout(()=>{v.muted=false;v.paused=true},50);
+                };
+              }
               window.row = (text,target=layer) => {
                 const el=document.createElement('div'); el.className='bili-danmaku-x-dm';
                 el.textContent=text; target.append(el);
@@ -253,6 +263,15 @@ namespace GuoGuo
                     core.PostWebMessageAsJson("{\"siteDanmaku\":true,\"siteSubtitles\":true,\"siteHighest\":false}");
                     await WaitFor(core, "clicks===3 && layer.hasAttribute('data-gg-projected')", "temporary live switch");
                     Console.WriteLine("PASS video and delayed live danmaku shortcut with independent projection");
+                    core.Navigate("https://www.bilibili.com/video/BV0000000000/?startup");
+                    await WaitFor(core,"window.attempts===2 && v.paused","volume reset");
+                    await WaitFor(core,"attempts===3 && v.muted && !v.paused","retry initial playback");
+                    core.Navigate("https://www.bilibili.com/video/BV0000000000/?startup-pause");
+                    await WaitFor(core,"window.attempts===2 && v.paused","second volume reset");
+                    core.PostWebMessageAsJson("{\"action\":\"pause\"}");
+                    await Task.Delay(1650);
+                    Expect(await core.ExecuteScriptAsync("attempts===2 && v.paused")=="true","manual pause wins");
+                    Console.WriteLine("PASS muted autoplay recovery and explicit pause");
                 }
                 finally { controller.Close(); }
             }

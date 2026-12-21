@@ -101,7 +101,7 @@ namespace GuoGuo
             Exception failure = null;
             try
             {
-                await Wait(()=>player.Seconds > 0.6, remote?260:90,"progress");
+                await Wait(()=>player.Seconds > (remote ? 1.8 : .6), remote?260:90,"progress");
                 Console.WriteLine(player.VideoTitle+" / "+player.Seconds);
                 if (!remote)
                 {

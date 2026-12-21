@@ -76,6 +76,22 @@ namespace GuoGuo
                 if (ClosedOrClosing) return;
                 var core = view.CoreWebView2;
                 BiliProfile.Configure(core, true);
+                if (target.Host=="www.bilibili.com" || target.Host=="live.bilibili.com" || target.Host=="b23.tv")
+                {
+                    // Set autoplay for the requested player origin before the
+                    // first media element is created. Some runtimes reject its
+                    // initial play() before PermissionRequested is delivered.
+                    try
+                    {
+                        await core.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Autoplay,
+                            target.Host=="b23.tv" ? "https://www.bilibili.com" : target.GetLeftPart(UriPartial.Authority),
+                            CoreWebView2PermissionState.Allow);
+                    }
+                    catch (NotImplementedException) { }
+                    catch (NotSupportedException) { }
+                    catch (System.Runtime.InteropServices.COMException) { }
+                    if (ClosedOrClosing) return;
+                }
                 core.DownloadStarting += (s,e) => {
                     e.Cancel = true;
                     if (target.IsFile) Alert("系统暂不支持此视频格式，请换用 H.264 MP4");

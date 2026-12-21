@@ -353,6 +353,24 @@
   }
 
   let transportRevision = 0;
+  // Bilibili can reset volume while initializing its player. WebView2
+  // then pauses a muted autoplay before the clock has begun to advance.
+  // Retry once only on the very first frame, never after a user gesture.
+  for (const type of ['pointerdown', 'keydown'])
+    document.addEventListener(type, (event) => {
+      if (event.isTrusted) transportRevision++;
+    }, true);
+
+  function confirmStart(requested, revision, part) {
+    if (revision !== transportRevision || requested !== video || !requested.isConnected ||
+        part !== currentPart() || !requested.paused || requested.ended || requested.error ||
+        requested.currentTime > .6 || requested.readyState < 2) return;
+    requested.muted = true;
+    requested.play().catch(() => {
+      if (revision === transportRevision && requested === video) send({ kind: 'blocked' });
+    });
+  }
+
   function play(automatic = false) {
     const requested = video;
     const revision = transportRevision;
@@ -368,7 +386,11 @@
           requested.muted = true;
           try {
             await requested.play();
-            if (revision === transportRevision && requested === video) send({ kind: 'mutedStart' });
+            if (revision === transportRevision && requested === video) {
+              send({ kind: 'mutedStart' });
+              if (videoId() && at < .1)
+                setTimeout(confirmStart, 1400, requested, revision, currentPart());
+            }
             return;
           } catch {
             if (revision !== transportRevision || requested !== video) return;
