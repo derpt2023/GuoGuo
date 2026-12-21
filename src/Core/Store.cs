@@ -28,6 +28,8 @@ namespace GuoGuo
         public int cacheSeconds = 30;
         public bool autoUpdate = true;
         public bool danmaku = false, dialog, selectOptions, minimize = false, global = false;
+        public const int DefaultBadgeOpacity = 100, DefaultNearBadgeOpacity = 75;
+        public int badgeOpacity = DefaultBadgeOpacity, nearBadgeOpacity = DefaultNearBadgeOpacity;
         public int opacity = 95, chatOpacity = 90, chatSize = 24, chatSpeed = 125;
         public string chatArea = "top";
         public MapRegion gameMap = new MapRegion(), videoMap = new MapRegion();
@@ -47,6 +49,8 @@ namespace GuoGuo
             gameMap.Validate(); videoMap.Validate();
             cacheSeconds = Math.Max(0, Math.Min(120, cacheSeconds));
             opacity = Math.Max(15, Math.Min(100, opacity));
+            badgeOpacity = Math.Max(0, Math.Min(100, badgeOpacity));
+            nearBadgeOpacity = Math.Max(0, Math.Min(100, nearBadgeOpacity));
             chatOpacity = Math.Max(10, Math.Min(100, chatOpacity));
             chatSize = Math.Max(14, Math.Min(54, chatSize));
             chatSpeed = Math.Max(50, Math.Min(360, chatSpeed));

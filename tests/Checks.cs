@@ -105,6 +105,7 @@ namespace GuoGuo
             AtlasTests.Run();
             MapInstallerTests.Offline(work);
             ProjectionTests.Run();
+            BadgeTests.Run();
             UpdateTests.Run(work);
             Expect(Launcher.Normalize("BV1ssmozgE9k").EndsWith("/video/BV1ssmozgE9k/"), "bv");
             Expect(Launcher.Normalize("https://www.bilibili.com/video/BV1ssmozgE9k?spm_id_from=333&p=3")
@@ -163,7 +164,7 @@ namespace GuoGuo
             foreach (string page in new[]{"home","tools","library","settings","keys","help"})
             {
                 app.Size = page=="tools" ? new Size(original.Width, (int)(original.Height*1.6)) : original;
-                if (page=="tools") app.View.ZoomFactor=.92;
+                if (page=="tools") app.View.ZoomFactor=.79;
                 await core.ExecuteScriptAsync("go('"+page+"')");
                 await Task.Delay(200);
                 string dimensions = await core.ExecuteScriptAsync(
@@ -187,7 +188,7 @@ namespace GuoGuo
             string dim = await core.ExecuteScriptAsync("document.querySelector('#page').scrollWidth-document.querySelector('#page').clientWidth");
             Expect(dim=="0","small screen");
             using (var file = File.Create(".cache/small.png")) await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
-            await core.ExecuteScriptAsync("send('preview')");
+            await BadgeTests.Preview(core, work);
             await Task.Delay(400);
             Expect(Application.OpenForms.OfType<Overlay>().Any(x => x.Visible), "native HUD rendering");
             Console.WriteLine("PASS WebView2 layout, preference bridge & overlay");

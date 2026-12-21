@@ -52,18 +52,6 @@ namespace GuoGuo
             }
         }
 
-        public void Preview()
-        {
-            lock(gate)
-            {
-                heading = 45;
-                arrowUntil = clock.ElapsedMilliseconds + 8000;
-                camera = 0;
-                position = MapMatch.FromAtlas(16, -9);
-                expires = arrowUntil;
-            }
-        }
-
         // Called by a single background matcher. On loss of lock, rate-limit
         // full-map scans, but keep trying nearby texture on the next observation.
         TeyvatAtlas.Fix Locate(TeyvatAtlas atlas, MapFrame map, ref TeyvatAtlas.Fix last, ref long retry,
@@ -124,6 +112,11 @@ namespace GuoGuo
             if (old != null) old.Dispose();
         }
 
-        public void Dispose() { SetAvatar(null); }
+        public void Dispose()
+        {
+            SetAvatar(null);
+            if (badgeLayer != null) badgeLayer.Dispose();
+            badgeLayer = null;
+        }
     }
 }

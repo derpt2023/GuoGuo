@@ -1,0 +1,62 @@
+.badge-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(246px, 35%, 342px);
+  align-items: center;
+  gap: 24px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.badge-sliders .row {
+  min-height: 52px;
+  padding: 8px 0;
+  gap: 10px;
+}
+.badge-sliders input[type='range'] {
+  width: 45%;
+  max-width: 265px;
+  cursor: pointer;
+}
+.badge-sliders output {
+  width: 42px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.badge-sliders p {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #617681;
+}
+.badge-scene {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  height: 148px;
+  overflow: hidden;
+  border-radius: 11px;
+  background:
+    linear-gradient(#143c5496, #143c5400 55%),
+    #638f98 url('scenery.jpg') 31% 70% / 206% auto no-repeat;
+}
+.badge-scene > div {
+  display: grid;
+  justify-items: center;
+  width: 46%;
+  font-size: 12px;
+  font-weight: 600;
+  color: white;
+  text-shadow: 0 1px 3px #113440a8;
+}
+.badge-scene img {
+  width: 122px;
+  height: 112px;
+  pointer-events: none;
+}
+.badge-scene img:not([src]) {
+  visibility: hidden;
+}
+@media (max-width: 990px) {
+  .badge-settings { gap: 15px; }
+  .badge-sliders input[type='range'] { width: 39%; }
+}

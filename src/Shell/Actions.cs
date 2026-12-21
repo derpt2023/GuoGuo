@@ -84,8 +84,16 @@ namespace GuoGuo
                         if (!Confirm("清除未收藏的历史记录？正在播放的攻略会保留。")) break;
                         Data.items.RemoveAll(x => !x.favorite && current != x);
                         Save(); State(); break;
-                    case "preview": Preview(); break;
-                    case "cue": Cue(value, true); Preview(false); break;
+                    case "preview":
+                        Preview(value == "near" ? IndicatorSample.Nearby : IndicatorSample.Overview); break;
+                    case "badgeSamples":
+                        Send(new { type="badgeSamples", normal=BadgeImage(false), near=BadgeImage(true) });
+                        break;
+                    case "resetBadge":
+                        P.badgeOpacity = Preferences.DefaultBadgeOpacity;
+                        P.nearBadgeOpacity = Preferences.DefaultNearBadgeOpacity;
+                        Change(P); break;
+                    case "cue": Cue(value, true); Preview(IndicatorSample.None); break;
                     case "calibrate":
                         if (player == null || !player.Visible) { Notice("请先打开视频并显示浮窗"); break; }
                         using (Bitmap frame = await player.CaptureSourceAsync())

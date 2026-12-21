@@ -13,22 +13,28 @@ namespace GuoGuo
         DateTime previewUntil, bannerUntil, rendered, lastFrame, lastGameCheck;
         bool running;
         string banner = "", frameProblem = "";
-        bool wasPreview;
+        IndicatorSample previewSample;
+        readonly Danmaku previewChat = new Danmaku();
         Rectangle game;
         bool Previewing { get { return previewUntil > DateTime.UtcNow; } }
 
-        void Preview(bool sample = true)
+        void Preview(IndicatorSample sample)
         {
             previewUntil = DateTime.UtcNow.AddSeconds(8);
-            wasPreview = true;
-            if (sample)
+            previewSample = sample;
+            // Active lines stop moving while the sample owns the overlay.
+            // Drop them now so they cannot resume eight seconds out of sync.
+            chat.Clear();
+            previewChat.Clear();
+            if (sample == IndicatorSample.Overview)
             {
-                navigator.Preview();
-                chat.Enqueue("前方有宝箱");
-                chat.Enqueue("沿着河边往北走");
-                chat.Enqueue("从左边绕过去");
+                previewChat.Enqueue("前方有宝箱");
+                previewChat.Enqueue("沿着河边往北走");
+                previewChat.Enqueue("从左边绕过去");
                 Notice("投影预览 · 8 秒后自动关闭");
             }
+            if (sample == IndicatorSample.Nearby)
+                Notice(P.nearBadgeOpacity == 0 ? "近距离不透明度为 0%，徽章已隐藏" : "近距离预览 · 8 秒后自动关闭");
         }
 
         void UpdateState(object sender, EventArgs e)
@@ -43,7 +49,6 @@ namespace GuoGuo
                 lastGameCheck = now;
                 running = GameRunning();
             }
-            if (wasPreview && !Previewing) { chat.Clear(); wasPreview = false; }
             if ((now - lastClean).TotalSeconds >= 2) CleanFrames();
             if (faded != (P.fade && cues.Combat)) ApplyPlayer();
             if (current != null)
@@ -71,7 +76,9 @@ namespace GuoGuo
             bool demo = Previewing;
             Rectangle bounds = demo && game.IsEmpty ? Screen.FromControl(this).WorkingArea : game;
             bool toast = bannerUntil > now;
-            bool chatting = chat.Busy && (P.danmaku || demo);
+            var sample = demo ? previewSample : IndicatorSample.None;
+            var comments = demo ? previewChat : chat;
+            bool chatting = comments.Busy && (P.danmaku || demo);
             int ms = chatting ? 33 : 95;
             if (anim.Interval != ms) anim.Interval = ms;
             if (bounds.IsEmpty || ((!navigator.Active || (!P.direction && !P.radar)) && !chatting && !demo && !toast && !dialog.Enabled))
@@ -107,11 +114,11 @@ namespace GuoGuo
                     }
                     // Paint the scrolling layer first. Our own indicators
                     // naturally cover only their actual pixels, not a box.
-                    if (chatting) chat.Draw(g, screen, P, map, window, dt);
+                    if (chatting) comments.Draw(g, screen, P, map, window, dt);
                     if (P.direction || P.radar || demo)
                     {
-                        navigator.Draw(g, screen, map, demo || P.direction, demo || P.radar, window);
-                        if (demo)
+                        navigator.Draw(g, screen, map, P, window, sample);
+                        if (sample == IndicatorSample.Overview)
                         {
                             using (var pen = new Pen(Color.FromArgb(195, 1, 160, 130), 3))
                                 g.DrawEllipse(pen, map);

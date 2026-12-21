@@ -58,16 +58,29 @@ namespace GuoGuo
             if (!closing && player != null) LoadAvatar();
         }
 
+        string BadgeImage(bool near)
+        {
+            using (var image = navigator.BadgeSample(near))
+            using (var buffer = new MemoryStream())
+            {
+                image.Save(buffer, ImageFormat.Png);
+                return "data:image/png;base64," + Convert.ToBase64String(buffer.ToArray());
+            }
+        }
+
         void LoadAvatar()
         {
-            if (authorAvatar != null) { navigator.SetAvatar(authorAvatar); return; }
-            if (Data.avatar == null) { navigator.SetAvatar(null); return; }
-            try
+            if (authorAvatar != null || Data.avatar == null) navigator.SetAvatar(authorAvatar);
+            else
             {
-                using (var buffer = new MemoryStream(Convert.FromBase64String(Data.avatar)))
-                using (var avatar = new Bitmap(buffer)) navigator.SetAvatar(avatar);
+                try
+                {
+                    using (var buffer = new MemoryStream(Convert.FromBase64String(Data.avatar)))
+                    using (var avatar = new Bitmap(buffer)) navigator.SetAvatar(avatar);
+                }
+                catch (Exception) { Data.avatar = null; navigator.SetAvatar(null); }
             }
-            catch (Exception) { Data.avatar = null; navigator.SetAvatar(null); }
+            Send(new { type="badgeChanged" });
         }
 
         void PickAvatar()

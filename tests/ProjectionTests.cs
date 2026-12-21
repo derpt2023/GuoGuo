@@ -48,11 +48,10 @@ namespace GuoGuo
                 var chat = new Danmaku();
                 for (int i=0; i<3; i++) chat.Enqueue(new string('M',12));
                 chat.Draw(g,screen,prefs,Rectangle.Empty,Rectangle.Empty,.6f);
-                nav.Preview();
-                nav.Draw(hud,screen,Rectangle.Empty,false,true);
+                nav.Draw(hud,screen,Rectangle.Empty,prefs,sample:IndicatorSample.Overview);
                 using (var background = (Bitmap)composite.Clone())
                 {
-                    nav.Draw(g,screen,Rectangle.Empty,false,true);
+                    nav.Draw(g,screen,Rectangle.Empty,prefs,sample:IndicatorSample.Overview);
                     int covered=0, clear=0;
                     for (int y=20; y<114; y++)
                     for (int x=500; x<576; x++)

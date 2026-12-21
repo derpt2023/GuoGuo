@@ -4,6 +4,8 @@ using System.Drawing.Drawing2D;
 
 namespace GuoGuo
 {
+    internal enum IndicatorSample { None, Overview, Nearby }
+
     internal sealed partial class Navigator
     {
         static readonly Color Mint = Color.FromArgb(49, 248, 202);
@@ -12,38 +14,58 @@ namespace GuoGuo
         double displayed = -1;
         long lastDraw;
 
-        public void Draw(Graphics g, Rectangle screen, Rectangle map, bool direction, bool radar,
-            Rectangle player = default(Rectangle))
+        public void Draw(Graphics g, Rectangle screen, Rectangle map, Preferences prefs,
+            Rectangle player = default(Rectangle), IndicatorSample sample = IndicatorSample.None)
         {
             long now = clock.ElapsedMilliseconds;
             int target, view;
             MapMatch match;
-            lock (gate)
+            if (sample == IndicatorSample.None)
             {
-                target = now < arrowUntil ? heading : -1;
-                match = now < expires ? position : null;
-                view = camera;
+                lock (gate)
+                {
+                    target = prefs.direction && now < arrowUntil ? heading : -1;
+                    match = prefs.radar && now < expires ? position : null;
+                    view = camera;
+                }
+            }
+            else
+            {
+                // Never put synthetic data into the tracker. Live fixes can
+                // continue arriving throughout the eight-second preview.
+                target = sample == IndicatorSample.Overview ? 45 : -1;
+                match = BadgeExample(sample == IndicatorSample.Nearby);
+                view = 0;
             }
             float k = Math.Max(.72f, Math.Min(2f, screen.Height / 1080f));
             var state = g.Save();
             try
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                if (direction && target >= 0 && map.Width > 0 && map.Height > 0)
+                if (target >= 0 && map.Width > 0 && map.Height > 0)
                 {
-                    double dt = now - lastDraw;
-                    double delta = (target - displayed + 540) % 360 - 180;
-                    displayed = displayed < 0 || dt > 500 ? target :
-                        (displayed + delta * (1 - Math.Exp(-dt / 100)) + 360) % 360;
-                    lastDraw = now;
+                    float bearing = sample == IndicatorSample.None ? SmoothHeading(target, now) : target;
                     int margin = (int)Math.Round(6 * k);
                     var ring = Rectangle.Inflate(map, margin, margin);
-                    DrawArc(g, ring, (float)displayed, k);
+                    DrawArc(g, ring, bearing, k);
                 }
-                if (radar && match != null && screen.Width > 110 && screen.Height > 110)
-                    DrawBadge(g, screen, map, player, match, view, k, now);
+                if (match != null && screen.Width > 110 && screen.Height > 110)
+                {
+                    int opacity = match.Nearby ? prefs.nearBadgeOpacity : prefs.badgeOpacity;
+                    DrawBadge(g, screen, map, player, match, view, k, now, opacity);
+                }
             }
             finally { g.Restore(state); }
+        }
+
+        float SmoothHeading(int target, long now)
+        {
+            double dt = now - lastDraw;
+            double delta = (target - displayed + 540) % 360 - 180;
+            displayed = displayed < 0 || dt > 500 ? target :
+                (displayed + delta * (1 - Math.Exp(-dt / 100)) + 360) % 360;
+            lastDraw = now;
+            return (float)displayed;
         }
 
         internal const int ArcWidth = 30;
@@ -126,76 +148,6 @@ namespace GuoGuo
                     x = avoid.Right < screen.Right - gap ? avoid.Right : Math.Max(screen.Left + gap, avoid.Left);
             }
             return AvoidPlayer(screen, player, new PointF(x, y), gap);
-        }
-
-        // Local coordinates use 12 o'clock for forward. Rotate only the
-        // directional mark. The avatar and distance stay upright.
-        static void DrawWaves(Graphics g, long now)
-        {
-            for (int i = 0; i < 2; i++)
-            {
-                float pulse = ((now + 600 * i) % 1200) / 1200f;
-                float radius = 32 + pulse * 16;
-                int alpha = (int)(255 * (1 - pulse));
-                using (var pen = new Pen(Color.FromArgb(alpha, Ink), 6))
-                {
-                    pen.StartCap = pen.EndCap = LineCap.Round;
-                    g.DrawArc(pen, -radius, -radius, 2*radius, 2*radius, -126, 72);
-                    pen.Width = 3.5f;
-                    pen.Color = Color.FromArgb(alpha, Mint);
-                    g.DrawArc(pen, -radius, -radius, 2*radius, 2*radius, -126, 72);
-                }
-            }
-        }
-
-        void DrawBadge(Graphics g, Rectangle screen, Rectangle map, Rectangle player,
-            MapMatch match, int view, float k, long now)
-        {
-            int bearing = match.RelativeBearing(view);
-            var point = BadgeCentre(screen, map, player, bearing, match.Nearby, k);
-            var state = g.Save();
-            g.TranslateTransform(point.X, point.Y);
-            g.ScaleTransform(k, k);
-            using (var bg = new SolidBrush(Ink))
-            using (var mint = new SolidBrush(match.DifferentLayers ? Amber : Mint))
-            {
-                g.FillEllipse(bg, -28, -28, 56, 56);
-                g.FillEllipse(mint, -25, -25, 50, 50);
-                g.FillEllipse(bg, -22, -22, 44, 44);
-                if (avatar != null)
-                {
-                    var clip = g.Save();
-                    using (var circle = new GraphicsPath())
-                    {
-                        circle.AddEllipse(-22, -22, 44, 44);
-                        g.SetClip(circle, CombineMode.Intersect);
-                        g.DrawImage(avatar, -22, -22, 44, 44);
-                    }
-                    g.Restore(clip);
-                }
-                else
-                {
-                    g.FillEllipse(Brushes.White, -8, -14, 16, 16);
-                    g.FillPie(Brushes.White, -14, 3, 28, 19, 180, 180);
-                }
-            }
-            var arrow = g.Save();
-            g.RotateTransform(bearing);
-            if (match.Nearby && !match.DifferentLayers) DrawWaves(g, now);
-            else Pointer(g, -34);
-            g.Restore(arrow);
-            using (var font = new Font("Microsoft YaHei UI", match.DifferentLayers ? 13 : 15, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var text = new SolidBrush(match.DifferentLayers ? Amber : Color.White))
-            using (var align = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-            using (var bg = new SolidBrush(Ink))
-            {
-                float half = match.DifferentLayers ? 69 : 60;
-                var rect = new RectangleF(-half,51,half*2,24);
-                g.FillRectangle(bg,rect);
-                string prefix = (view < 0 ? "北向 " : "") + (match.DifferentLayers ? "异层 " : "约 ");
-                g.DrawString(prefix + match.Metres + " m",font,text,rect,align);
-            }
-            g.Restore(state);
         }
     }
 }

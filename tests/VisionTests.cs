@@ -181,7 +181,11 @@ namespace GuoGuo
                 nav.Observe(local,remote);
                 nav.Match(local,remote,null);
                 g.Clear(Color.Transparent);
-                nav.Draw(g,screen,Rectangle.Empty,false,true);
+                var radar = new Preferences { radar=true, direction=false };
+                nav.Draw(g,screen,Rectangle.Empty,radar,sample:IndicatorSample.Overview);
+                Verify(nav.Arrow == remote.Arrow, "preview leaves live heading intact");
+                g.Clear(Color.Transparent);
+                nav.Draw(g,screen,Rectangle.Empty,radar);
                 double theta = bearing*Math.PI/180;
                 // Sample the annulus outside the avatar and above the label.
                 // At least one of the two moving crests has alpha >= 50%.
@@ -196,6 +200,10 @@ namespace GuoGuo
                     if (sign>0) ahead++; else opposite++;
                 }
                 Verify(ahead>0 && opposite==0, "rotating proximity waves " + view);
+                g.Clear(Color.Transparent);
+                nav.Draw(g,screen,new Rectangle(30,12,108,108),new Preferences { radar=true, nearBadgeOpacity=0 });
+                Verify(ProjectionTests.Ink(image,new Rectangle(0,0,160,160)), "zero opacity preserves live heading");
+                Verify(!ProjectionTests.Ink(image,new Rectangle(290,70,380,400)), "zero hides live near badge");
             }
         }
 
@@ -239,20 +247,22 @@ namespace GuoGuo
                 using (var image = new Bitmap(32, 32)) nav.SetAvatar(image);
                 var screen = new Rectangle(0, 0, 960, 540);
                 var map = new Rectangle(30, 12, 108, 108);
-                nav.Draw(g, screen, map, true, true);
+                var both = new Preferences { radar=true };
+                var radar = new Preferences { radar=true, direction=false };
+                nav.Draw(g, screen, map, both);
                 Verify(nav.Active && ProjectionTests.Ink(target,new Rectangle(0,0,160,160)), "arc");
                 Verify(ProjectionTests.Ink(target,new Rectangle(0,250,480,290)), "target east seen from south");
                 var player = new Rectangle(12, 250, 322, 278);
                 g.Clear(Color.Transparent);
-                nav.Draw(g, screen, map, false, true, player);
+                nav.Draw(g, screen, map, radar, player);
                 Verify(!ProjectionTests.Ink(target,player) && ProjectionTests.Ink(target,screen), "badge clear of player");
                 nav.SetAvatar(null);
                 nav.Observe(MapFrame.Read(game), MapFrame.Read(game));
                 nav.Match(MapFrame.Read(game), MapFrame.Read(game), null);
                 g.Clear(Color.Transparent);
-                nav.Draw(g, screen, map, false, true);
+                nav.Draw(g, screen, map, radar);
                 Verify(!ProjectionTests.Ink(target,screen), "co-located badge hidden");
-                nav.Draw(g, screen, map, true, true);
+                nav.Draw(g, screen, map, both);
                 Verify(ProjectionTests.Ink(target,new Rectangle(0,0,160,160)), "co-location keeps heading");
                 nav.Observe(MapFrame.Read(null), MapFrame.Read(null));
                 nav.Match(MapFrame.Read(null), MapFrame.Read(null), null);
@@ -261,7 +271,7 @@ namespace GuoGuo
                 nav.Observe(a, MapFrame.Read(guide));
                 Verify(Math.Abs(nav.Arrow-150)<10, "only guide arrow");
                 g.Clear(Color.Transparent);
-                nav.Draw(g, screen, map, true, true);
+                nav.Draw(g, screen, map, both);
                 Verify(nav.Active && ProjectionTests.Ink(target,new Rectangle(0,0,160,160)) &&
                     !ProjectionTests.Ink(target,new Rectangle(0,160,960,380)), "video direction only");
             }

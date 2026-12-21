@@ -239,6 +239,7 @@ function tools() {
           '<div class="meta" id="vision"></div>',
         btn('preview', '投影预览', 'eye')
       ) +
+      badgePanel.html() +
       mapLibrary() +
       block(
         '小地图校准',
@@ -254,16 +255,7 @@ function tools() {
           ) +
           '<div class="meta">建议游戏分辨率为 1920 × 1080，两侧小地图固定北向。以左上角为原点，圆心 X 按宽度百分比填写，Y 和直径按高度百分比填写。</div>'
       ) +
-      '<div id="calibration"></div>' +
-      block(
-        '雷达头像',
-        row(
-          '自动使用 UP 主头像',
-          data.hasAvatar ? '本地视频或无法读取时显示备用头像。' : '可为本地视频或无法读取头像的攻略选择备用图片。',
-          btn('avatar', '备用图片', 'file') +
-            (data.hasAvatar ? btn('restoreAvatar', '清除备用', '', 'ghost') : '')
-        )
-      )
+      '<div id="calibration"></div>'
     );
   if (group === 'window')
     return (
@@ -505,11 +497,15 @@ function help() {
 }
 function draw() {
   const scroll = $('#page').scrollTop;
+  const activeRange = document.activeElement?.type === 'range' && document.activeElement.dataset.field;
   document.querySelectorAll('.nav').forEach((b) => b.classList.toggle('active', b.dataset.page === page));
   $('h1').textContent = pages[page];
   $('#account').innerHTML = page === 'home' ? login() : '';
   $('#page').innerHTML =
     '<div class="wrap">' + { home, library, tools, keys, settings, help }[page]() + '</div>';
+  badgePanel.mount();
+  // A saved setting redraws the page. Preserve focus for repeated arrow-key adjustments.
+  if (activeRange) $('#page input[data-field="' + CSS.escape(activeRange) + '"]')?.focus({ preventScroll: true });
   $('#page').scrollTop = scroll;
   status();
 }

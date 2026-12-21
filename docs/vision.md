@@ -36,16 +36,22 @@
 - 城镇小地图可能放大三倍。手动选择全图时，请保留 `city*_info.json`、`template_match_studio_cities.json` 和 `City_*_gray.webp`。
 - 地下和水下图层按附近的已知位置加载。请保留 `layer_map*info*.json`、`template_match_studio_layers.json` 和 `LayeredMap_*_gray.webp`。双方都在地下且首次定位困难时，可先在入口附近取得一次地表定位。相邻楼层地形相似时仍可能误判。
 
-## 怎样看距离
+## 主播徽章
 
-雷达优先使用当前 B 站稿件或直播间的公开头像。换视频后自动更新，拖动进度或切换同一稿件的分 P 仍保留。可在「雷达头像」为本地视频或头像加载失败的情况选择备用图片。
+雷达优先使用当前 B 站稿件或直播间的公开头像。换视频后自动更新，拖动进度或切换同一稿件的分 P 仍保留。播放本地视频或头像加载失败时，雷达可使用你在「主播徽章」中选择的备用图片。
+
+打开 **跑图辅助 → 方向与雷达 → 主播徽章**，拖动两个滑块可实时对比预览。常规不透明度默认 **100%**，近距离（约 23 米内）默认 **75%**。两项均可在 0% 到 100% 之间独立调整，头像、距离和方位标记一起变淡。点 **近距离投影** 可在屏幕上查看约 6 米的示例，持续 8 秒。点 **恢复默认** 只重置两项不透明度。
+
+如果近距离徽章遮挡视线，可将近距离不透明度调到 0%。这样只隐藏近距离徽章，常规徽章、方向弧光和浮窗保持原设置。
+
+## 怎样看距离
 
 - 双方在同一张提瓦特全图中定位成功时，可以估算相隔较远的两个位置。距离是水平直线距离，无法表示高差、地形遮挡或实际路程。
 - 全图缺失或有一侧定位失败时，锅锅尝试对齐两张小地图的重叠地形。此时最好让角色回到攻略附近的道路或岸边。
 - 画面直接在内存中分析，磁盘截图只用于回看。忙碌时仅保留最新一对待处理的小地图。距离从采集起最多显示 750 毫秒，初次加载地图或重新搜索时可能暂时没有徽章。识别结果是估算，无法保证所有场景都达到 1 米精度。
 - 雷达优先按游戏镜头计算相对方位，镜头不清时使用你的角色朝向。两者都不可见时，徽章标注「北向」，以上方代表正北。
 - 相距较远时，看头像旁的指针。靠近时，头像和波纹一起指向主播所在的方向。例如，主播在你镜头右侧约 6 米处，波纹就朝右扩散。转动镜头时，波纹方向会随之变化。
-- 水平距离取整为 0 或 1 米时，雷达暂时隐藏。距离回到 2 米及以上时恢复。小地图上的方向弧光仍可单独显示。
+- 水平距离取整为 0 或 1 米时，徽章自动隐藏。距离回到 2 米及以上时，按对应的不透明度显示。小地图上的方向弧光仍可单独显示。
 - 双方分别位于地表和地下，或匹配到不同的地下图层时，琥珀色徽章会标注「异层」，仅指示水平方位，省略接近波纹。即使距离太近而隐藏徽章，也能在「跑图辅助 → 方向与雷达」查看异层提示。图层编号无法判断谁在上方。
 - 如果徽章没有出现，先看方向与雷达页中的定位状态。独占全屏、地图旋转、视频遮挡、模糊画面、开阔水域、地下分层和游戏地图更新均可能引起漏检或误判。可以换高画质攻略或重新校准。
 
@@ -70,7 +76,8 @@
 | [MapDetail](../src/Vision/MapDetail.cs) 与 [TeyvatPrecision](../src/Vision/TeyvatPrecision.cs) | 排除中心图标和视野边缘，联合细调比例与位置，保留小数坐标。 |
 | [LocalAlignment](../src/Vision/LocalAlignment.cs) | 对重叠地形做亚像素配准，同时估计剪辑后的缩放比例。 |
 | [MapMatch](../src/Vision/MapMatch.cs) | 换算距离。局部匹配比较多种比例的亮度和色差梯度，拒绝纹理不足或结果含糊的匹配。 |
-| [Navigator](../src/Vision/Navigator.cs) 与 [Indicators](../src/Vision/Indicators.cs) | 分开更新方向和位置，绘制弧光、距离、头像和接近波纹。 |
+| [Navigator](../src/Vision/Navigator.cs) 与 [Indicators](../src/Vision/Indicators.cs) | 分开更新方向和位置，绘制弧光并确定徽章位置。 |
+| [RadarBadge](../src/Vision/RadarBadge.cs) | 绘制预览和游戏内的徽章，统一调整整枚徽章的不透明度。 |
 | [FrameCache](../src/Core/FrameCache.cs) | 成对写入截图并按时间、数量和体积清理。 |
 
 地图规格参考 BetterGI 的 [MapAssets](https://github.com/babalae/better-genshin-impact/blob/main/BetterGenshinImpact/GameTask/Common/Element/Assets/MapAssets.cs) 和 [MiniMapMatchConfig](https://github.com/babalae/better-genshin-impact/blob/main/BetterGenshinImpact/Core/Recognition/OpenCv/TemplateMatch/MiniMapMatchConfig.cs)。256 规格的地图每像素约为 4 米，常规小地图直径按约 357 米计算。
