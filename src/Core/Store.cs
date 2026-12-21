@@ -56,7 +56,7 @@ namespace GuoGuo
     internal sealed class Library
     {
         public Preferences prefs = new Preferences();
-        public string avatar, gamePath, mapPath;
+        public string avatar, gamePath, mapPath, mapFolder;
         public List<Entry> items = new List<Entry>();
         public int left, top, width, height;
         public Entry Find(string source) { return items.Find(x => x.source == source); }

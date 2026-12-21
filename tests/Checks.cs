@@ -39,6 +39,7 @@ namespace GuoGuo
                             try
                             {
                                 if (args[0]=="--preview") await Preview(app);
+                                else if (args[0]=="--maps") await MapInstallerTests.Online(app,work);
                                 else await PlaybackChecks.Run(app, args[0], work);
                             }
                             catch (Exception e) { error = e; }
@@ -101,6 +102,7 @@ namespace GuoGuo
             FrameCacheTests.Run();
             PlaybackChecks.CheckOpacity();
             AtlasTests.Run();
+            MapInstallerTests.Offline(work);
             Rectangle band = new Rectangle(0,0,640,90), msg = new Rectangle(48,0,100,30);
             Expect(Danmaku.FindLane(band, msg, new[]{msg}) == 30, "dodge");
             Expect(Danmaku.FindLane(band, msg, new[]{band}) == -1, "hidden");

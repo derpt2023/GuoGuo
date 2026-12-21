@@ -5,11 +5,14 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
+// csc.exe does not infer a target framework from the referenced assemblies.
+// Opt into .NET 4.8 defaults, including the Windows TLS policy for HttpClient.
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("锅锅")]
 [assembly: AssemblyProduct("GuoGuo")]
 [assembly: AssemblyDescription("视频跑图助手")]
-[assembly: AssemblyVersion("0.2.2.0")]
-[assembly: AssemblyFileVersion("0.2.2.0")]
+[assembly: AssemblyVersion("0.2.3.0")]
+[assembly: AssemblyFileVersion("0.2.3.0")]
 
 namespace GuoGuo
 {

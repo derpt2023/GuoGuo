@@ -197,6 +197,32 @@ function mapRegion(which, title, presets) {
       .join('')
   );
 }
+function mapLibrary() {
+  const { folder, version, installed, busy, percent, message } = data.maps;
+  const folderLabel = folder === data.root + '\\Maps' ? '数据目录下的 Maps 文件夹' : folder;
+  const picker = btn('autoMap', '自动检测', '', 'ghost') + btn('pickMap', '选择全图', 'file');
+  const download = btn('downloadMap', installed ? '校验并修复' : '下载地图', 'download', 'primary');
+  const note = busy
+    ? '<span class="map-progress"><progress max="100" value="' + percent +
+      '" aria-label="地图进度"></progress><span>' + percent + '%</span></span>'
+    : '';
+  return block(
+    '定位地图',
+    row(
+      '提瓦特全图',
+      data.mapPath ? '<span class="sub">' + esc(data.mapPath) + '</span>' : '下载后可离线定位，无需安装 BetterGI。',
+      busy ? '' : picker
+    ) +
+    row(
+      'BetterGI 地图资源 · ' + esc(version),
+      '全图、城镇和地下图层，安装后约 45 MB。来源为 GitHub 和 NuGet。' + note,
+      busy ? btn('cancelMap', '取消') : btn('importMap', '导入离线包', '', 'ghost') + download
+    ) +
+    '<div class="meta map-folder"><span title="' + esc(folder) + '">下载位置　' + esc(folderLabel) + '</span>' +
+      (busy ? '' : btn('mapFolder', '更改位置', '', 'text')) +
+      (message ? '<div role="status">' + esc(message) + '</div>' : '') + '</div>'
+  );
+}
 function tools() {
   const top = tabs(
     { visual: '方向与雷达', window: '悬浮窗', captions: '清怪暂停', chat: '弹幕投射', talk: '自动对话' },
@@ -212,16 +238,7 @@ function tools() {
           '<div class="meta" id="vision"></div>',
         btn('preview', '投影预览', 'eye')
       ) +
-      block(
-        '定位地图',
-        row(
-          '提瓦特全图',
-          data.mapPath
-            ? '<span class="sub">' + esc(data.mapPath) + '</span>'
-            : '可选择 BetterGI 地图目录内的 Teyvat_0_256.png。未加载全图时，需要两张小地图有重叠区域。',
-          btn('autoMap', '自动检测', '', 'ghost') + btn('pickMap', '选择全图', 'file')
-        )
-      ) +
+      mapLibrary() +
       block(
         '小地图校准',
         mapRegion(
@@ -418,7 +435,7 @@ function settings() {
     block(
       '关于锅锅',
       row(
-        '锅锅 GuoGuo · 0.2.2',
+        '锅锅 GuoGuo · 0.2.3',
         'Windows 桌面跑图助手，视频通过系统 WebView2 播放。',
         btn('page', '使用指南', 'help', 'secondary', 'help')
       )
@@ -444,7 +461,7 @@ function help() {
     ) +
     row(
       '3　校准小地图',
-      '进入「跑图辅助 → 方向与雷达」，选择提瓦特全图，按游戏布局校准两侧小地图并固定北向。弧光跟随视频箭头。缺少全图时，雷达只能比对双方重叠的地形。'
+      '在「跑图辅助 → 方向与雷达」下载地图，也可选择已有的 Teyvat_0_256.png。保持两侧小地图北向固定。弧光跟随视频箭头。缺少全图时，雷达只能比对重叠地形。'
     ) +
     row(
       '4　字幕与弹幕',
@@ -627,6 +644,14 @@ window.chrome.webview.addEventListener('message', ({ data: msg }) => {
   if (msg.type === 'live') {
     live = msg;
     status();
+  }
+  if (msg.type === 'mapProgress' && data?.maps?.busy) {
+    data.maps.percent = msg.value;
+    const bar = $('.map-progress progress');
+    if (bar) {
+      bar.value = msg.value;
+      bar.nextElementSibling.textContent = msg.value + '%';
+    }
   }
   if (msg.type === 'title' && data.playing === msg.source && data.items.length) {
     data.items[0].title = msg.title;

@@ -2,6 +2,7 @@
 param(
     [ValidateSet('x64','x86','arm64')] [string]$Arch = 'x64',
     [switch]$Test,
+    [switch]$TestMaps,
     [switch]$Pack,
     [switch]$Preview,
     [string]$TestVideo
@@ -45,15 +46,17 @@ $keySources = 'GameWindow','Hotkeys','GameMediaKeys','RawMediaKeys' | ForEach-Ob
 if ($LASTEXITCODE) { throw 'Game playback helper build failed' }
 $options = @('/nologo','/optimize+','/utf8output','/codepage:65001',"/platform:$platform",'/warn:4')
 $options += '/resource:src\Player\bridge.js,GuoGuo.Player.bridge.js'
+$options += '/resource:src\Maps\teyvat.tsv,GuoGuo.Maps.teyvat.tsv'
 $source = (Get-ChildItem -Path src -Filter '*.cs' -Recurse).FullName
 & "$fx\csc.exe" @options /target:winexe "/out:$out\GuoGuo.exe" /win32manifest:src\app.manifest /win32icon:src\UI\guoguo.ico @references @source
 if ($LASTEXITCODE) { throw 'Build failed' }
 Write-Host "Built $out\GuoGuo.exe"
-if ($Test -or $Preview -or $TestVideo) {
+if ($Test -or $TestMaps -or $Preview -or $TestVideo) {
     $testFiles = (Get-ChildItem tests -Filter '*.cs').FullName
     & "$fx\csc.exe" @options /target:exe /main:GuoGuo.Checks "/out:$out\Checks.exe" /win32manifest:src\app.manifest @references @source @testFiles
     if ($LASTEXITCODE) { throw 'Test compilation failed' }
     if ($Test) { & "$out\Checks.exe"; if ($LASTEXITCODE) { throw 'Tests failed' } }
+    if ($TestMaps) { & "$out\Checks.exe" --maps; if ($LASTEXITCODE) { throw 'Map download test failed' } }
     if ($Preview) { & "$out\Checks.exe" --preview; if ($LASTEXITCODE) { throw 'Preview failed' } }
     if ($TestVideo) {
         if (!$TestVideo.StartsWith('https://')) { $TestVideo = (Resolve-Path -LiteralPath $TestVideo).Path }
@@ -63,7 +66,7 @@ if ($Test -or $Preview -or $TestVideo) {
     Remove-Item -LiteralPath "$out\Checks.exe"
 }
 if ($Pack) {
-    $zip = "$PSScriptRoot\dist\GuoGuo_0.2.2_windows-$Arch.zip"
+    $zip = "$PSScriptRoot\dist\GuoGuo_0.2.3_windows-$Arch.zip"
     $files = 'GuoGuo.exe','GuoGuo.Keys.exe','UI','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','LICENSE-WebView2.txt','NOTICE-WebView2.txt','QuickStart.txt' | ForEach-Object { "$out\$_" }
     Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
     Get-FileHash $zip

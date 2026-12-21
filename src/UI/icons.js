@@ -1,5 +1,6 @@
 'use strict';
 const paths = {
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
   home: 'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-8H9v8H4a1 1 0 0 1-1-1Z',
   library: 'M3 5h4v15H3Zm8-2v17m4-15 5-1 2 15-5 1z',
   settings:

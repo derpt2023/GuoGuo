@@ -12,6 +12,7 @@ namespace GuoGuo
         FrameCache cache;
         string atlasPath, mapProblem = "", cacheProblem = "";
         TeyvatAtlas atlas;
+        internal BrowserLayers browserLayers;
         DateTime lastClean, lastCapture, lastOcr, retryAtlas;
         bool reading, matching, cleaning;
         sealed class RadarPair
@@ -24,33 +25,11 @@ namespace GuoGuo
 
         void SetupTracking()
         {
+            browserLayers = new BrowserLayers(Send);
             cache = new FrameCache(store.Root);
-            atlasPath = TeyvatAtlas.Discover(Data.mapPath);
+            atlasPath = DiscoverAtlas(Data.mapPath);
             samples.Tick += Sample;
             if (!testing) samples.Start();
-        }
-
-        void ChooseAtlas(bool automatic)
-        {
-            string path = null;
-            if (!automatic)
-            {
-                using (var picker = new OpenFileDialog { Title = "选择提瓦特 256 全图",
-                    Filter = "BetterGI 提瓦特地图|Teyvat_0_256.png|PNG 地图|*.png" })
-                {
-                    if (picker.ShowDialog(this) != DialogResult.OK) return;
-                    path = picker.FileName;
-                    using (var bitmap = new Bitmap(path))
-                        TeyvatAtlas.CheckSize(bitmap.Width, bitmap.Height);
-                }
-            }
-            Data.mapPath = path;
-            atlasPath = TeyvatAtlas.Discover(path);
-            atlas = null;
-            retryAtlas = DateTime.MinValue;
-            mapProblem = "";
-            Save(); State();
-            if (String.IsNullOrEmpty(atlasPath)) Notice("未发现提瓦特地图，请选择 Teyvat_0_256.png");
         }
 
         async void CleanFrames()
@@ -153,7 +132,7 @@ namespace GuoGuo
                 {
                     try
                     {
-                        loaded = await Task.Run(() => new TeyvatAtlas(path));
+                        loaded = await Task.Run(() => new TeyvatAtlas(path, browserLayers.Read));
                         if (closing || path != atlasPath || !P.radar) return;
                         atlas = loaded;
                         mapProblem = "";

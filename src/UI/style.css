@@ -645,6 +645,17 @@ canvas {
   overflow-wrap: anywhere;
   user-select: text;
 }
+.map-folder, .map-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+}
+.map-folder { flex-wrap: wrap; }
+.map-folder span, .map-progress progress { flex: 1; min-width: 0; }
+.map-folder span { user-select: text; }
+.map-folder [role=status] { width: 100%; }
+.map-progress { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--accent); }
+.map-progress progress { accent-color: var(--accent); height: 8px; }
 .keys-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -49,6 +49,11 @@ namespace GuoGuo
                     case "gameKeys": SwitchGameKeys(); break;
                     case "pickMap": ChooseAtlas(false); break;
                     case "autoMap": ChooseAtlas(true); break;
+                    case "downloadMap": await InstallAtlas(null); break;
+                    case "importMap": await ImportAtlas(); break;
+                    case "layerReady": browserLayers.Complete(message); break;
+                    case "mapFolder": ChooseMapFolder(); break;
+                    case "cancelMap": if (mapTransfer != null) mapTransfer.Cancel(); break;
                     case "controllerMaps":
                         P.gameMap = new MapRegion { x=10.83, y=12.59, size=16.48 }; Change(P); break;
                     case "gamePath": PickGame(); break;
