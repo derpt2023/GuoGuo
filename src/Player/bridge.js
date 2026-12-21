@@ -26,10 +26,21 @@
     'html[data-gg=focus] [data-gg-parent]>:not([data-gg-parent],[data-gg-fit]){visibility:hidden!important;pointer-events:none!important}',
     '[data-gg-fit]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;z-index:2147483647!important;margin:0!important;transform:none!important;background:#000!important;object-fit:contain!important}',
     '[data-gg-fit] video{object-fit:contain!important}',
+    // Keep native rendering, timing and the site's switch intact. Removing
+    // the marker restores the player's own opacity, including user settings.
+    '[data-gg-projected]{opacity:0!important;pointer-events:none!important}',
+    '[data-gg-projected] *{pointer-events:none!important}',
     'html[data-gg=immersive] *{visibility:hidden!important}',
     'html[data-gg=immersive] video[data-gg-fit]{visibility:visible!important;pointer-events:none!important}',
     'html[data-gg=immersive] video::-webkit-media-controls{display:none!important}',
   ].join('\n');
+
+  function ensureStyle() {
+    if (style?.isConnected) return;
+    style = document.createElement('style');
+    style.textContent = styles;
+    document.documentElement.append(style);
+  }
 
   function fit() {
     const target =
@@ -42,11 +53,7 @@
     fitted = target;
     delete document.documentElement.dataset.gg;
     if (target) {
-      if (!style || !style.isConnected) {
-        style = document.createElement('style');
-        style.textContent = styles;
-        document.documentElement.append(style);
-      }
+      ensureStyle();
       document.documentElement.dataset.gg = mode;
       for (let parent = target.parentElement; parent; parent = parent.parentElement)
         parent.setAttribute('data-gg-parent', '');
@@ -342,6 +349,7 @@
       kind: 'progress',
       title: trim(document.title),
       seconds: video?.currentTime || 0,
+      duration: !live && Number.isFinite(video?.duration) ? video.duration : 0,
       speed: video?.playbackRate || 1,
       playing: !!video && !video.paused,
       muted: !!video?.muted,
@@ -383,6 +391,10 @@
       case 'mute':
         video.muted = !video.muted;
         break;
+      case 'seek':
+        if (!live && Number.isFinite(video.duration) && Number.isFinite(data.fraction))
+          video.currentTime = video.duration * Math.max(0, Math.min(1, data.fraction));
+        break;
       case 'back':
       case 'forward':
         if (!live && Number.isFinite(video.duration))
@@ -404,7 +416,7 @@
   // speed, density and moderation. Never read comments, nicknames or captions.
   let projection = false, chat = null;
   function siteEnabled(box) {
-    if (pending?.dm || !box?.isConnected) return false;
+    if (!box?.isConnected || (pending?.dm && !preferences.danmaku)) return false;
     if (!live) {
       const dm = videoSwitch(box);
       return dm?.checked === true && !dm.disabled;
@@ -430,6 +442,7 @@
 
   function stopChat() {
     if (!chat) return;
+    chat.layer?.removeAttribute('data-gg-projected');
     chat.observer.disconnect();
     chat.request?.abort();
     chat = null;
@@ -540,6 +553,12 @@
       chat = { box, layer, list, part, video, recent: new Set(), window: performance.now() };
       observeChat(chat);
     }
+    // Only the active player's danmaku layer, never the chat list, subtitle
+    // panel, video or controls. Keep it hidden through pauses and seeks.
+    if (layer) {
+      ensureStyle();
+      layer.toggleAttribute('data-gg-projected', true);
+    }
     if (!active(chat)) return;
     if (!live && !chat.rendered && !chat.request && layer.querySelector('canvas'))
       loadCanvasChat(chat);
@@ -564,7 +583,8 @@
   }
 
   document.addEventListener('change', (event) => {
-    if (chat && event.target === videoSwitch(chat.box) && !event.target.checked) stopChat();
+    if (projection && !live && event.target === videoSwitch(video?.closest('.bpx-player-container,.bilibili-player')))
+      syncChat();
   }, true);
   if (live) document.addEventListener('click', (event) => {
     const toggle = event.target.closest?.('.live-web-player-controller .right-area .tip-wrap');

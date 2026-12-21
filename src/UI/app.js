@@ -106,10 +106,11 @@ function clock(seconds) {
 }
 function record(item, index, home = false) {
   const playing = item.source === data.playing;
+  const type = /^https?:\/\//i.test(item.source) ? '在线' : '本地';
   const time = playing ? '<span id="clock">' + clock(item.seconds) + '</span>' : clock(item.seconds);
   return `<div class="row"><div class="badge">${icon(playing ? 'video' : 'history', 23)}</div>
  <div class="grow"><button class="ell" title="${esc(item.source)}" data-act="open" data-value="${index}"><b${playing ? ' id="playing-title"' : ''}>${esc(item.title || item.source)}</b></button>
- <p>${playing ? '当前视频 · ' : esc(item.date) + ' · '}${time}</p></div>
+ <p>${home ? '' : type + ' · '}${playing ? '当前视频 · ' : esc(item.date) + ' · '}${time}</p></div>
  ${mini('favorite', item.favorite ? '取消收藏' : '收藏攻略', 'star', index, item.favorite ? 'star on' : 'star')}
  ${playing ? mini('command', '快退', 'back', 'back') + mini('command', '播放 / 暂停', 'autoPause', 'toggle') + mini('command', '快进', 'forward', 'forward') + btn('focus', '显示浮窗', 'eye') : btn('open', '继续播放', 'play', 'secondary', index)}
  ${home ? '' : mini('remove', '移除记录', 'close', index)}</div>`;
@@ -296,7 +297,7 @@ function tools() {
       top +
       block(
         '视频与直播弹幕',
-        option('danmaku', '弹幕投射', '同时打开浮窗内的 B 站弹幕，在游戏中滚动显示，自动避让小地图、雷达和浮窗。') +
+        option('danmaku', '弹幕投射', '同时开启 B 站弹幕后，弹幕只在游戏里滚动，自动避让小地图、雷达和浮窗。关闭投射可恢复浮窗弹幕。') +
           row(
             '显示区域',
             '',
@@ -429,7 +430,7 @@ function help() {
     '<div id="guide" class="card">' +
     row(
       '1　打开攻略',
-      '首页可先登录 B 站，再粘贴视频或直播链接。也可打开本地视频。浮窗默认固定在左下角，想移动时请到「跑图辅助 → 悬浮窗」关闭固定。'
+      '首页可先登录 B 站，再粘贴视频或直播链接。在线播放不会自动下载视频文件。也可打开本地视频。浮窗默认固定在左下角，想移动时请到「跑图辅助 → 悬浮窗」关闭固定。'
     ) +
     row(
       '2　回到游戏',

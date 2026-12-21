@@ -108,11 +108,20 @@ namespace GuoGuo
             if (action == "favorite") item.favorite = !item.favorite;
             else
             {
-                if (!Confirm("移除这条攻略记录和收藏？本地视频文件会保留。")) return;
+                if (!Confirm(RemovalPrompt(item,item == current))) return;
                 if (item == current && player != null) player.Close();
                 Data.items.Remove(item);
             }
             Save(); State();
+        }
+
+        internal static string RemovalPrompt(Entry item, bool playing)
+        {
+            string question = item.favorite ? "移除这条播放记录并取消收藏？" : "移除这条播放记录？";
+            string detail = Path.IsPathRooted(item.source)
+                ? "保留你打开的本地视频文件。"
+                : "仅移除锅锅中的链接和播放进度。在线播放不会下载视频文件。";
+            return question + (playing ? " 当前浮窗也会关闭。" : "") + "\n" + detail;
         }
 
         bool Confirm(string prompt)

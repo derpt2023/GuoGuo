@@ -76,7 +76,7 @@ namespace GuoGuo
             const string markup = @"<!doctype html><div class='bpx-player-container'>
               <video></video>
               <input class='bui-danmaku-switch-input' type='checkbox' checked>
-              <div id='layer' class='bpx-player-render-dm-wrap'></div>
+              <div id='layer' class='bpx-player-render-dm-wrap' style='opacity:.67'></div>
               <div class='bpx-player-ctrl-subtitle'>
                 <div id='gate' class='bpx-player-ctrl-subtitle-language-unlogin'>登录可享</div>
                 <div class='bpx-player-ctrl-subtitle-language'><div class='bpx-player-ctrl-subtitle-major-inner'>
@@ -93,7 +93,7 @@ namespace GuoGuo
                 owner:{face:'https://i0.hdslb.com/bfs/face/'+'a'.repeat(40)+'.jpg'},
                 pages:[{page:1,cid:111},{page:2,cid:222}]}};
               window.v = document.querySelector('video');
-              Object.defineProperties(v,{videoWidth:{value:640}, readyState:{value:4},
+              Object.defineProperties(v,{videoWidth:{value:640}, readyState:{value:4}, duration:{value:123.5,writable:true},
                 currentTime:{value:0,writable:true}, paused:{value:false,writable:true}});
               window.row = (text,target=layer) => {
                 const el=document.createElement('div'); el.className='bili-danmaku-x-dm';
@@ -114,7 +114,7 @@ namespace GuoGuo
                     controller.Bounds = new Rectangle(0, 0, 640, 360);
                     controller.IsVisible = true;
                     var core = controller.CoreWebView2;
-                    bool cue = false;
+                    bool cue = false, duration = false, liveDuration = false;
                     int chats = 0, resets = 0, authors = 0;
                     string latest = "";
                     // Exercise the real origin checks without making any HTTP requests.
@@ -130,6 +130,8 @@ namespace GuoGuo
                         if (e.WebMessageAsJson.Contains("ready"))
                             core.PostWebMessageAsJson("{\"mode\":\"focus\",\"siteDanmaku\":false,\"siteSubtitles\":true,\"siteHighest\":false}");
                         if (e.WebMessageAsJson.Contains("test-cue")) cue = true;
+                        if (e.WebMessageAsJson.Contains("\"duration\":123.5")) duration = true;
+                        if (duration && e.WebMessageAsJson.Contains("\"duration\":0")) liveDuration = true;
                         if (e.WebMessageAsJson.Contains("\"chat\"")) { chats++; latest = e.WebMessageAsJson; }
                         if (e.WebMessageAsJson.Contains("\"resetChat\"")) resets++;
                         if (e.WebMessageAsJson.Contains("\"author\"") && e.WebMessageAsJson.Contains(new string('a',40))) authors++;
@@ -150,18 +152,33 @@ namespace GuoGuo
                     await Task.Delay(1300);
                     Expect(await core.ExecuteScriptAsync("picks.length")=="1", "leave manual subtitle changes alone");
                     Console.WriteLine("PASS WebView2 Chinese tracks and danmaku defaults");
+                    const string visibleLayer = "getComputedStyle(layer).opacity==='0.67'";
+                    const string projected = "getComputedStyle(layer).opacity==='0' && document.querySelector('input').checked";
+                    Expect(duration && await core.ExecuteScriptAsync(visibleLayer)=="true", "duration and native opacity");
+                    core.PostWebMessageAsJson("{\"action\":\"seek\",\"fraction\":0.5}");
+                    await Task.Delay(200);
+                    Expect(await core.ExecuteScriptAsync("v.currentTime===61.75")=="true", "toolbar seek");
+                    await core.ExecuteScriptAsync("v.currentTime=0");
                     await core.ExecuteScriptAsync("row('external-off')");
-                    core.PostWebMessageAsJson("{\"projection\":true,\"mode\":\"immersive\"}");
+                    core.PostWebMessageAsJson("{\"projection\":true}");
+                    for (int i=0; i<30 && await core.ExecuteScriptAsync(projected)!="true"; i++) await Task.Delay(100);
+                    Expect(await core.ExecuteScriptAsync(projected + @" &&
+                        [v,caption,document.querySelector('input')].every(node =>
+                          getComputedStyle(node).opacity==='1' && getComputedStyle(node).visibility==='visible' &&
+                          !node.closest('[data-gg-projected]'))")=="true", "only the projected layer disappears");
+                    core.PostWebMessageAsJson("{\"mode\":\"immersive\"}");
                     await Task.Delay(350);
                     await core.ExecuteScriptAsync("row('discard',document.body); row('first'); row('first')");
                     for (int i=0; i<30 && chats==0; i++) await Task.Delay(100);
                     Expect(chats==1 && latest.Contains("first") && authors==1, "isolated player layer and uploader");
                     await core.ExecuteScriptAsync("v.paused=true; v.dispatchEvent(new Event('pause')); row('paused')");
                     await Task.Delay(300);
-                    Expect(chats==1 && resets>0, "pause clears projection");
+                    Expect(chats==1 && resets>0 && await core.ExecuteScriptAsync(projected)=="true",
+                        "pause clears projection without revealing the native layer");
                     await core.ExecuteScriptAsync("v.paused=false; document.querySelector('input').click(); row('site-off')");
                     await Task.Delay(300);
-                    Expect(chats==1 && resets>1, "site switch stops projection");
+                    Expect(chats==1 && resets>1 && await core.ExecuteScriptAsync(visibleLayer)=="true",
+                        "site switch stops projection and removes the override");
 
                     // Switch to a different part with a canvas-only renderer.
                     await core.ExecuteScriptAsync(@"history.pushState({},'', '?p=2');
@@ -174,6 +191,7 @@ namespace GuoGuo
                       }");
                     for (int i=0; i<50 && await core.ExecuteScriptAsync("requests")!="1"; i++) await Task.Delay(100);
                     Expect(await core.ExecuteScriptAsync("requests")=="1" && authors==1, "one request for current part");
+                    Expect(await core.ExecuteScriptAsync(projected)=="true", "canvas part follows the projection setting");
                     await core.ExecuteScriptAsync("v.currentTime=3.1");
                     for (int i=0; i<30 && chats<2; i++) await Task.Delay(100);
                     Expect(chats==2 && latest.Contains("timed"), "timed canvas projection");
@@ -183,12 +201,14 @@ namespace GuoGuo
                     await core.ExecuteScriptAsync("v.currentTime=12.1");
                     for (int i=0; i<30 && chats<3; i++) await Task.Delay(100);
                     Expect(chats==3 && latest.Contains("later"), "resume at seek target");
-                    core.PostWebMessageAsJson("{\"projection\":false}");
+                    core.PostWebMessageAsJson("{\"projection\":false,\"mode\":\"page\"}");
                     await Task.Delay(350);
-                    await core.ExecuteScriptAsync("row('disabled')");
-                    await Task.Delay(300);
+                    await core.ExecuteScriptAsync("row('disabled'); v.duration=Infinity");
+                    for (int i=0; i<30 && !liveDuration; i++) await Task.Delay(100);
                     Expect(chats==3 && resets>3, "external switch stops projection");
-                    Console.WriteLine("PASS uploader, gated danmaku, multi-part canvas timing and seek");
+                    Expect(liveDuration && await core.ExecuteScriptAsync(visibleLayer +
+                        " && document.querySelector('input').checked")=="true", "restore site settings and report live duration");
+                    Console.WriteLine("PASS uploader, duration, projected layer visibility, multi-part canvas timing and seek");
                 }
                 finally { controller.Close(); }
             }

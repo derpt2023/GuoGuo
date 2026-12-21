@@ -120,6 +120,7 @@ namespace GuoGuo
             public string text { get; set; }
             public bool enabled { get; set; }
             public double seconds { get; set; }
+            public double duration { get; set; }
             public double speed { get; set; }
             public double[] viewport { get; set; }
             public bool playing { get; set; }
@@ -148,7 +149,7 @@ namespace GuoGuo
                     Alert("请点击浮窗里的播放键开始播放");
                     break;
                 case "mutedStart":
-                    Alert("已静音播放，点「有声」打开声音");
+                    Alert("已静音播放，点击扬声器图标开启声音");
                     break;
                 case "author":
                     if (AuthorAvatar != null && authorPage != null && AuthorPage(e.Source) == authorPage)

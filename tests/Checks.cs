@@ -26,6 +26,7 @@ namespace GuoGuo
                     InputTests.Run(); Console.WriteLine("PASS input");
                     VisionTests.Run(); Console.WriteLine("PASS vision");
                     PlayerTests.Run(); Console.WriteLine("PASS player");
+                    PlayerChromeTests.Run(); Console.WriteLine("PASS floating toolbar");
                     Unit(); Console.WriteLine("PASS storage, cues, projection, source validation");
                     Ocr().GetAwaiter().GetResult();
                 }
@@ -67,6 +68,12 @@ namespace GuoGuo
         static void Unit()
         {
             var store = new Store(work);
+            var link = new Entry { source="https://www.bilibili.com/video/BV1ssmozgE9k/" };
+            string prompt = Launcher.RemovalPrompt(link,false);
+            Expect(prompt.Contains("链接") && !prompt.Contains("本地视频") && !prompt.Contains("收藏"), "online history");
+            var local = new Entry { source=@"C:\test.mp4", favorite=true };
+            prompt = Launcher.RemovalPrompt(local,true);
+            Expect(prompt.Contains("本地视频") && prompt.Contains("取消收藏") && prompt.Contains("浮窗"), "local history");
             var legacy = Store.Json.Deserialize<Preferences>("{\"radar\":true}");
             Expect(!legacy.biliDanmaku && legacy.biliSubtitles && legacy.highest && legacy.dock && legacy.cacheSeconds==30,"legacy settings defaults");
             var previous = Store.ParseLibrary("{\"prefs\":{\"biliDanmaku\":true,\"highest\":false}}");
@@ -141,11 +148,13 @@ namespace GuoGuo
             var core = app.View.CoreWebView2;
             await PlayerTests.CheckSiteControls(core.Environment);
             Directory.CreateDirectory("docs/assets");
+            PlayerChromeTests.Preview();
             await Task.Delay(700);
             Size original = app.Size;
             foreach (string page in new[]{"home","tools","library","settings","keys","help"})
             {
-                app.Size = page=="tools" ? new Size(original.Width, (int)(original.Height*1.4)) : original;
+                app.Size = page=="tools" ? new Size(original.Width, (int)(original.Height*1.6)) : original;
+                if (page=="tools") app.View.ZoomFactor=.92;
                 await core.ExecuteScriptAsync("go('"+page+"')");
                 await Task.Delay(200);
                 string dimensions = await core.ExecuteScriptAsync(

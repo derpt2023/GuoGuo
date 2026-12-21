@@ -14,13 +14,15 @@ namespace GuoGuo
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
         const int Style = -20, Transparent = 0x20, NoActivate = 0x08000000;
         readonly Timer pointer = new Timer { Interval = 33 };
-        bool immersive, hole, dodge, page, entered;
+        readonly PlayerChrome chrome = new PlayerChrome();
+        readonly ToolTip hint = new ToolTip { ShowAlways = true, UseAnimation = false, UseFading = false };
+        readonly Timer hintDelay = new Timer { Interval = 420 };
+        bool immersive, hole, dodge, entered;
         Point? previousHole;
         DateTime noticeUntil;
-        string note = "", caption = "";
-        int border, bar, unit, hover = -1;
-        readonly string[] controls = { "×", "□", "网页", "1×", "静音", "播放" };
-        string Mode { get { return immersive ? "immersive" : page ? "page" : "focus"; } }
+        int border, unit;
+        float dpi;
+        string Mode { get { return immersive ? "immersive" : chrome.Page ? "page" : "focus"; } }
         bool passive, anchored;
         Rectangle freeBounds;
         protected override bool ShowWithoutActivation { get { return immersive || passive; } }
@@ -48,7 +50,8 @@ namespace GuoGuo
             // resolution independently of this on-screen footprint.
             int width = Math.Max(MinimumSize.Width - Padding.Horizontal,
                 Math.Min(area.Width / 4, area.Height * 4 / 9));
-            int height = width * 9 / 16 + Padding.Vertical;
+            int height = width * 9 / 16 +
+                (immersive ? 0 : PlayerChrome.HeightFor(width + Padding.Horizontal, dpi) + border);
             var box = new Rectangle(area.Left + 12, area.Bottom - height - 12, width + Padding.Horizontal, height);
             if (Bounds != box) Bounds = box;
         }
@@ -60,23 +63,34 @@ namespace GuoGuo
             StartPosition = FormStartPosition.Manual;
             Text = "锅锅 · 攻略浮窗";
             Font = new Font("Microsoft YaHei UI", 9);
-            BackColor = Color.FromArgb(23, 35, 40);
+            BackColor = PlayerChrome.Background;
             DoubleBuffered = true;
-            float dpi;
             using (var g = CreateGraphics()) dpi = g.DpiX / 96f;
-            border = (int)(4 * dpi);
-            bar = (int)(34 * dpi);
+            border = PlayerChrome.BorderFor(dpi);
             unit = (int)(46 * dpi);
-            MinimumSize = new Size(unit * 7 + border * 2, bar + unit * 3);
+            MinimumSize = new Size(320, 182);
             int width = (int)(480 * dpi);
-            Size = new Size(width + border * 2, width * 9 / 16 + bar + border);
+            Size = new Size(width + border * 2, width * 9 / 16 + PlayerChrome.HeightFor(width + border * 2, dpi) + border);
             var area = Screen.FromPoint(Cursor.Position).WorkingArea;
             Location = new Point(area.Right - Width - 24, area.Top + 50);
-            Padding = new Padding(border, bar, border, border);
+            LayoutChrome();
             Controls.Add(view);
             pointer.Tick += Follow;
-            Resize += delegate { Invalidate(); ClearHole(); };
-            VisibleChanged += delegate { RefreshPointer(); };
+            hintDelay.Tick += ShowHint;
+            Resize += delegate { LayoutChrome(); ClearHole(); };
+            VisibleChanged += delegate { if (!Visible) CancelHint(); RefreshPointer(); };
+        }
+
+        void LayoutChrome()
+        {
+            if (ClosedOrClosing || WindowState == FormWindowState.Minimized || ClientSize.Width < 320) return;
+            chrome.Layout(ClientSize.Width, dpi);
+            chrome.Maximized = WindowState == FormWindowState.Maximized;
+            chrome.Hover = chrome.Pressed = ChromePart.None;
+            Cursor = Cursors.Default;
+            CancelHint();
+            Padding = immersive ? Padding.Empty : new Padding(border, chrome.Height, border, border);
+            Invalidate();
         }
 
         // Always start from the saved value so switching modes, resizing and
@@ -103,10 +117,8 @@ namespace GuoGuo
             SetWindowLong(Handle, Style, immersive ? style | flags : style & ~flags);
             if (changed)
             {
-                Padding = immersive ? Padding.Empty : new Padding(border, bar, border, border);
-                hover = -1;
+                LayoutChrome();
                 Post(new { mode = Mode });
-                Invalidate();
             }
             RefreshPointer();
         }
@@ -158,76 +170,99 @@ namespace GuoGuo
 
         void ShowStatus(string message)
         {
-            note = message;
+            chrome.Notice = true;
+            chrome.Title = message;
             noticeUntil = DateTime.UtcNow.AddSeconds(4);
-            Invalidate();
+            if (!immersive) Invalidate(chrome.Bounds);
         }
 
         void UpdateToolbar(Report data, string line)
         {
-            string heading = !String.IsNullOrEmpty(line) ? line : VideoTitle ?? "锅锅 · 加载中";
-            string play = data.playing ? "暂停" : "播放";
-            string mute = data.muted ? "有声" : "静音";
-            string speed = data.speed.ToString("0.##") + "×";
-            if (caption != heading || controls[3] != speed || controls[4] != mute ||
-                controls[5] != play || (note != "" && DateTime.UtcNow > noticeUntil))
-            {
-                caption = heading;
-                if (DateTime.UtcNow > noticeUntil) note = "";
-                controls[3] = speed;
-                controls[4] = mute;
-                controls[5] = play;
-                Invalidate();
-            }
-        }
-
-        int Hit(Point p)
-        {
-            int i = (Width - border - p.X - 1) / unit;
-            return !immersive && p.Y >= border && p.Y < bar && i >= 0 && i < controls.Length ? i : -1;
+            bool status = chrome.Notice && DateTime.UtcNow <= noticeUntil;
+            string heading = status ? chrome.Title : !String.IsNullOrEmpty(line) ? line : VideoTitle ?? "锅锅 · 加载中";
+            bool update = chrome.Playing != data.playing || chrome.Muted != data.muted || chrome.Speed != data.speed ||
+                chrome.Title != heading || chrome.Notice != status || chrome.Duration != data.duration ||
+                (chrome.HasDuration && (int)chrome.Position != (int)Seconds);
+            int before = chrome.ProgressWidth;
+            chrome.Playing = data.playing;
+            chrome.Muted = data.muted;
+            chrome.Speed = data.speed;
+            chrome.Notice = status;
+            chrome.Title = heading;
+            chrome.Position = Seconds;
+            chrome.Duration = data.duration;
+            if (!immersive && (update || before != chrome.ProgressWidth)) Invalidate(chrome.Bounds);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            if (immersive || unit < 1) return;
-            int left = Width - border;
-            controls[1] = WindowState == FormWindowState.Maximized ? "❐" : "□";
-            controls[2] = page ? "聚焦" : "网页";
-            for (int i = 0; i < controls.Length; i++)
-            {
-                left -= unit;
-                var box = new Rectangle(left, 0, unit, bar);
-                if (hover == i)
-                    using (var brush = new SolidBrush(i == 0 ? Color.Firebrick : Color.FromArgb(43, 68, 77)))
-                        e.Graphics.FillRectangle(brush, box);
-                TextRenderer.DrawText(e.Graphics, controls[i], Font, box,
-                    i == 5 ? Color.FromArgb(102, 225, 198) : Color.WhiteSmoke,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            }
-            string title = DateTime.UtcNow <= noticeUntil ? note : caption;
-            TextRenderer.DrawText(e.Graphics, title, Font, new Rectangle(border * 3, 0, left - border * 4, bar),
-                Color.FromArgb(217, 232, 234), TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
-                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            if (!immersive && chrome != null && chrome.Bounds.IntersectsWith(e.ClipRectangle))
+                chrome.Draw(e.Graphics);
+        }
+
+        void CancelHint()
+        {
+            hintDelay.Stop();
+            if (IsHandleCreated && !ClosedOrClosing) hint.Hide(this);
+        }
+
+        void ShowHint(object sender, EventArgs e)
+        {
+            hintDelay.Stop();
+            if (immersive || ClosedOrClosing || !Visible || chrome.Pressed != ChromePart.None) return;
+            Point at = PointToClient(Cursor.Position);
+            if (chrome.Hover != chrome.Hit(at)) return;
+            string text = chrome.Hint(chrome.Hover);
+            if (String.IsNullOrWhiteSpace(text)) return;
+            if (text.Length > 140) text = text.Substring(0, 139) + "…";
+            int y = Top - Screen.FromControl(this).WorkingArea.Top > 40 * dpi ? -(int)(36 * dpi) : chrome.Height;
+            hint.Show(text, this, Math.Max(border, at.X - (int)(32 * dpi)), y, 3500);
+        }
+
+        void Hover(ChromePart part)
+        {
+            if (chrome.Hover == part) return;
+            CancelHint();
+            chrome.Hover = part;
+            Cursor = PlayerChrome.Button(part) || part == ChromePart.Progress ? Cursors.Hand : Cursors.Default;
+            if (part != ChromePart.None && chrome.Pressed == ChromePart.None) hintDelay.Start();
+            Invalidate(chrome.Bounds);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (hover != Hit(e.Location)) { hover = Hit(e.Location); Invalidate(); }
+            if (immersive) return;
+            if (chrome.Pressed == ChromePart.Progress)
+            {
+                chrome.ScrubX = e.X;
+                Invalidate(chrome.Bounds);
+                return;
+            }
+            Hover(chrome.Hit(e.Location));
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            hover = -1;
-            Invalidate();
+            Hover(ChromePart.None);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (immersive || e.Button != MouseButtons.Left || Hit(e.Location) >= 0) return;
+            if (immersive || e.Button != MouseButtons.Left) return;
+            CancelHint();
+            var part = chrome.Hit(e.Location);
+            if (PlayerChrome.Button(part) || part == ChromePart.Progress)
+            {
+                chrome.ScrubX = e.X;
+                chrome.Pressed = chrome.Hover = part;
+                Invalidate(chrome.Bounds);
+                return;
+            }
+            if (!chrome.Bounds.Contains(e.Location)) return;
             if (e.Clicks == 2) MaximizeOrRestore();
             else if (!anchored && WindowState == FormWindowState.Normal)
             {
@@ -243,33 +278,66 @@ namespace GuoGuo
             WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
         }
 
-        protected override void OnMouseClick(MouseEventArgs e)
+        protected override void OnMouseUp(MouseEventArgs e)
         {
-            base.OnMouseClick(e);
-            if (e.Button != MouseButtons.Left) return;
-            switch (Hit(e.Location))
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Left || immersive) return;
+            ChromePart pressed = chrome.Pressed;
+            chrome.Pressed = ChromePart.None;
+            Invalidate(chrome.Bounds);
+            if (pressed == ChromePart.Progress && chrome.HasDuration)
             {
-                case 0: Close(); break;
-                case 1: MaximizeOrRestore(); break;
-                case 2: page = !page; Post(new { mode = Mode }); Invalidate(); break;
-                case 3: Command("speed"); break;
-                case 4: Command("mute"); break;
-                case 5: Command("toggle"); break;
+                Post(new { action="seek", fraction=chrome.Fraction(e.X) });
+                return;
+            }
+            if (pressed != chrome.Hit(e.Location)) return;
+            switch (pressed)
+            {
+                case ChromePart.Close: Close(); break;
+                case ChromePart.Maximize: MaximizeOrRestore(); break;
+                case ChromePart.Page: chrome.Page = !chrome.Page; Post(new { mode = Mode }); break;
+                case ChromePart.Speed: Command("speed"); break;
+                case ChromePart.Sound: Command("mute"); break;
+                case ChromePart.Play: Command("toggle"); break;
+            }
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if (chrome != null && !Capture && chrome.Pressed != ChromePart.None)
+            {
+                chrome.Pressed = ChromePart.None;
+                Invalidate(chrome.Bounds);
             }
         }
 
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
+            if (m.Msg == 0x02e0 && !ClosedOrClosing) // WM_DPICHANGED
+            {
+                dpi = (m.WParam.ToInt64() & 0xffff) / 96f;
+                border = PlayerChrome.BorderFor(dpi);
+                unit = (int)(46 * dpi);
+                LayoutChrome();
+            }
             if (m.Msg != 0x84 || immersive || anchored || WindowState != FormWindowState.Normal) return;
             Point p = PointToClient(Cursor.Position);
+            if (chrome != null && PlayerChrome.Button(chrome.Hit(p))) return;
             bool l = p.X < border, r = p.X >= Width - border, t = p.Y < border, b = p.Y >= Height - border;
             if (l || r || b || t) m.Result = (IntPtr)(t ? (l ? 13 : r ? 14 : 12) : b ? (l ? 16 : r ? 17 : 15) : l ? 10 : 11);
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) pointer.Dispose();
+            if (disposing)
+            {
+                pointer.Dispose();
+                hintDelay.Dispose();
+                hint.Dispose();
+                chrome.Dispose();
+            }
             base.Dispose(disposing);
         }
     }
