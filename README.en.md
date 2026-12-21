@@ -34,14 +34,15 @@ Follow video guides in Genshin Impact. A minimap arc shows the route heading, an
 - **Direction indicator** — A 30° arc around your in-game minimap follows the player arrow in the upper-left corner of the video. Only the arrow in the video determines the arc’s heading.
 - **Guide radar** — Locate both players on a full map of Teyvat. The uploader’s avatar shows the relative direction and estimated horizontal distance. At close range, ripples point toward the guide. The badge hides when the distance rounds to 0 or 1 m. Check **方向与雷达** for a warning if the two players are on different map layers.
 - **[Guide badge](docs/vision.md#主播徽章)** — Under **跑图辅助 → 方向与雷达**, drag the sliders to compare both opacity settings in real time. The badge defaults to 100% opacity at a distance and 75% within about 23 m. Select **近距离投影** for an eight-second on-screen preview.
-- **[Dialogue assistance](docs/input.md#自动对话)** — In Genshin Impact and Honkai: Star Rail, GuoGuo checks for the continue prompt in two consecutive frames before each click. Clicks can be as little as 70 ms apart. Selecting ordinary dialogue options requires a separate opt-in. GuoGuo clicks a continuously visible option only once.
+- **[Dialogue assistance](docs/input.md#自动对话)** — In Genshin Impact and Honkai: Star Rail, GuoGuo checks for the continue prompt in two consecutive frames before each click. Regular dialogue clicks can be as little as 70 ms apart. On Genshin Impact’s black narration screens, GuoGuo clicks the gold diamond under **点击后继续** once.
+- **Automatic choice selection** — Enable **自动选择普通选项** separately to press `F` for the game’s default response. GuoGuo retries while choices remain visible, checking two consecutive frames before each press and waiting at least 400 ms between presses. It stops pressing `F` when choices disappear and resumes clicking when the continue prompt returns. Reserve `F` for the game to avoid shortcut conflicts.
 
 > [!WARNING]
-> Dialogue assistance is off by default. It sends real clicks, which could affect story choices or carry account risks. Check the game’s rules and watch the screen. Switching away from the game stops automatic dialogue. Press `Ctrl + Shift + F12` for an emergency stop.
+> Dialogue assistance is off by default. Repeated keypresses may select a subsequent response you didn’t intend. Automated input can also carry account risks. Check the game’s rules and watch the screen. Switching away from the game stops automatic dialogue. Press `Ctrl + Shift + F12` for an emergency stop.
 
 ## Download
 
-The latest release is **v0.2.4**. [Build v0.2.5 from source](#build-from-source) to try adjustable badge opacity and faster dialogue clicks.
+The latest release is **v0.2.4**. [Build v0.2.5 from source](#build-from-source) to try resuming multipart videos, adjustable badge opacity, updated dialogue assistance and support for all ten shortcuts in the game hotkey component.
 
 | Portable archive | Target |
 | --- | --- |
@@ -65,10 +66,11 @@ The launcher uses Simplified Chinese. Labels below match the interface.
 4. **Calibrate the minimaps**. Set both minimaps north-up. Under **跑图辅助 → 方向与雷达**, select **键鼠布局** for keyboard and mouse or **手柄布局** for a controller. If the video is cropped or letterboxed, select **画面校准** and drag from the minimap’s center to its edge.
 5. **Enable guide radar if needed**. Under **定位地图**, select **下载地图**. The base map, city and underground layers come from [BetterGI’s asset repository](https://github.com/babalae/bettergi-libraries) and [NuGet](https://www.nuget.org/packages/BetterGI.Assets.Map/1.0.28). They take about 45 MB and work offline without installing BetterGI. Use **自动检测** or **选择全图** for existing maps, or **导入离线包** to [import a local package](docs/vision.md#定位地图).
 6. **Return to the game** with the player visible. Press `0` to enter or exit immersive mode. For video parts, subtitles or manual quality selection, exit immersive mode and click **网页** on the player.
+7. **Resume a guide** by clicking **继续播放** under **攻略库 → 播放历史**. GuoGuo updates the same entry with the current part’s URL and playback position about every 10 seconds. It saves again when you close the player or quit GuoGuo normally. After an unexpected exit, playback resumes from the last saved position.
 
 ## Default shortcuts
 
-**When Genshin runs as administrator**, click **快捷键 → 启用游戏热键** and verify the prompt for the bundled `GuoGuo.Keys.exe`. Only this small receiver requests elevation. Enable it again after reopening GuoGuo or changing the keyboard binding for playback, immersive mode or comments.
+**Start GuoGuo normally**, open a guide and switch to the game. In-game shortcuts use standard privileges by default. You can leave **在其他应用中启用** off. Once you allow automatic dialogue under **跑图辅助 → 自动对话**, you can press `-` in the game to start or stop it even when the player is closed.
 
 | Action | Keyboard | Mouse / XInput controller |
 | --- | --- | --- |
@@ -82,7 +84,13 @@ The launcher uses Simplified Chinese. Labels below match the interface.
 | Mute | `Ctrl + M` | LB + B |
 | Emergency stop | `Ctrl + Shift + F12` | Back + Start |
 
-On a US keyboard, press the key below Esc without Shift for `~`. When a player is open and the game has focus, GuoGuo tries to register the playback, immersive mode and comment keys as Windows hotkeys. This may reserve those keys. If they conflict with the game, rebind them under **快捷键**. Enable **在其他应用中启用** to control playback from other applications.
+On a US keyboard, press the key below Esc without Shift for `~`. Windows may reserve the assigned keys while the game has focus. If they conflict with the game, rebind them under **快捷键**. To control playback from other applications, turn on **在其他应用中启用** on the same page.
+
+**If the game runs as administrator and shortcuts or automatic dialogue still fail**, select **快捷键 → 启用游戏热键** and verify `GuoGuo.Keys.exe` in the Windows prompt before approving. Only this component requests elevation. It handles all ten in-game actions above, including custom bindings for the keyboard, X1 / X2 mouse buttons and XInput controllers. Changing a binding stops the component. Select **启用游戏热键** to start it again.
+
+If you use the component regularly, turn on **快捷键 → 游戏热键兼容组件 → 随锅锅启动** (Start with GuoGuo, off by default). Starting with your next launch, GuoGuo will request Windows approval once each time it opens. If you cancel, regular shortcuts remain available and GuoGuo keeps your preference for the next launch. The switch leaves the current session unchanged and does not configure Windows startup.
+
+Enabling the component leaves automatic dialogue off until you press `-` in the game. The component then analyzes the screen locally and clicks to continue. It presses `F` only if you also enable **自动选择普通选项**. Switching away from the game, closing the component or revoking dialogue permission stops automatic input. Press `-` again to resume.
 
 ## Privacy and data
 
