@@ -32,13 +32,16 @@ Follow video guides in Genshin Impact. A minimap arc shows the route heading, an
 ### Follow the route
 
 - **Direction indicator** — A 30° arc around your in-game minimap follows the player arrow in the upper-left corner of the video. Only the arrow in the video determines the arc’s heading.
-- **Guide radar** — Locate both players on a full map of Teyvat. The uploader’s avatar shows the relative direction and estimated horizontal distance. At close range, the avatar and ripples point toward the guide. The badge hides when the distance rounds to 0 or 1 m. Check **方向与雷达** for a warning if the two players are on different map layers.
-- **Dialogue assistance** — Recognize dialogue and send mouse clicks in Genshin Impact or Honkai: Star Rail. Selecting ordinary dialogue options requires a separate opt-in.
+- **Guide radar** — Locate both players on a full map of Teyvat. The uploader’s avatar shows the relative direction and estimated horizontal distance. At close range, ripples point toward the guide. The badge hides when the distance rounds to 0 or 1 m. Check **方向与雷达** for a warning if the two players are on different map layers.
+- **[Guide badge](docs/vision.md#主播徽章)** — Under **跑图辅助 → 方向与雷达**, drag the sliders to compare both opacity settings in real time. The badge defaults to 100% opacity at a distance and 75% within about 23 m. Select **近距离投影** for an eight-second on-screen preview.
+- **[Dialogue assistance](docs/input.md#自动对话)** — In Genshin Impact and Honkai: Star Rail, GuoGuo checks for the continue prompt in two consecutive frames before each click. Clicks can be as little as 70 ms apart. Selecting ordinary dialogue options requires a separate opt-in. GuoGuo clicks a continuously visible option only once.
 
 > [!WARNING]
 > Dialogue assistance is off by default. It sends real clicks, which could affect story choices or carry account risks. Check the game’s rules and watch the screen. Switching away from the game stops automatic dialogue. Press `Ctrl + Shift + F12` for an emergency stop.
 
 ## Download
+
+The latest release is **v0.2.4**. [Build v0.2.5 from source](#build-from-source) to try adjustable badge opacity and faster dialogue clicks.
 
 | Portable archive | Target |
 | --- | --- |
@@ -121,7 +124,7 @@ Use `-Arch x86` or `-Arch arm64` to change targets. See [development notes](docs
 
 ## Documentation
 
-<img src="docs/assets/tools.png" alt="Direction, radar, full map and minimap calibration settings" width="840">
+<img src="docs/assets/tools.png" alt="Direction and radar settings with side-by-side opacity previews for normal and close-range guide badges" width="840">
 
 | Topic | Guides in Simplified Chinese |
 | --- | --- |

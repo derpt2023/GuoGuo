@@ -40,6 +40,8 @@
 - 登录窗和播放器通过 `BiliProfile` 使用同一个 WebView2 常规配置。登录页关闭网页消息和密码自动保存。播放器脚本从站内控件设置弹幕与清晰度。
 - `Tracking.cs` 每 160 毫秒尝试采样，上一帧还在处理时直接跳过。只有游戏处于前台、浮窗可见并启用雷达时才读取游戏小地图。方向提醒只需要攻略视频像素。默认地图布局下，单独读图时仅传输包含左上角的窄条，OCR、校准和自定义区域使用完整视频帧。
 - `Navigator.Observe` 快速更新视频箭头。独立的后台任务调用 `Navigator.Match`，根据双方在全图、城镇或附近地下图层中的坐标计算距离，必要时尝试多种缩放比例匹配重叠地形。截图保存在 `RadarFrames`，可单独关闭。详见[视觉模块](vision.md)。
+- [RadarBadge.cs](../src/Vision/RadarBadge.cs) 共用一套绘制逻辑生成预览和游戏内徽章。`MapMatch.Nearby` 决定采用哪一档不透明度。半透明时先将头像、标记和距离绘制到可复用的小位图，再整体合成。[badge.js](../src/UI/badge.js) 通过 CSS 实时调整预览，松开滑块后保存偏好。
+- [DialogCadence.cs](../src/Input/DialogCadence.cs) 分开管理继续标记与选项的点击间隔。每次点击后重新采样两帧，计时器延迟时不会补发点击。[DialogReader.cs](../src/Input/DialogReader.cs) 在一次自动对话期间复用对白区和选项区的位图。
 - `Playback.cs` 把文字交给 `Cues.Accept`。3 秒内没有文字字幕时，启用 OCR 可按至少 400 毫秒的间隔识别画面下部约 29%。玩家恢复播放时清除清怪暂停的淡化效果，沉浸状态保持不变。
 - [FloatingWindow.cs](../src/Player/FloatingWindow.cs) 的 `DisplayOpacity` 每次从已保存的不透明度重新计算显示值。沉浸模式乘以 0.24，清怪暂停且开启淡化时再乘以 0.5，最低为 0.07。退出任一模式只解除对应效果。沉浸时浮窗同时启用鼠标穿透和禁止激活的窗口样式。
 - `PlayerChrome.cs` 根据窗口宽度和 DPI 计算标题栏、按钮和进度条的位置。`FloatingWindow.cs` 处理按下和拖动，松开进度条时发送一次跳转指令。
