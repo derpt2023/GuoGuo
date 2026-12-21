@@ -6,7 +6,7 @@
 
 Keep a video guide in the lower-left corner, follow its minimap arrow and pause for combat.
 
-![Preview](https://img.shields.io/badge/preview-0.2.1-00977b?style=flat-square&labelColor=203139)
+![Preview](https://img.shields.io/badge/preview-0.2.2-00977b?style=flat-square&labelColor=203139)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2384cf?style=flat-square&labelColor=203139)
 ![WebView2](https://img.shields.io/badge/player-WebView2-149583?style=flat-square&labelColor=203139)
 
@@ -23,14 +23,14 @@ Keep a video guide in the lower-left corner, follow its minimap arrow and pause 
 ### Watch a guide while playing
 
 - **Floating player** — Play Bilibili videos, livestreams and local files. Sign in before playing, bookmark a guide and resume later. GuoGuo enables available Chinese subtitles, turns off scrolling video comments and selects the highest quality available to your account by default.
-- **Immersive mode** — Hide the page and window borders, pass clicks through to the game and add a cutout around the pointer. Undock the window to let it jump to the opposite corner when the pointer enters.
+- **Immersive mode** — Press `0` for click-through at 24% of your normal opacity. Press it again to restore the window. You can also add a cutout around the pointer. Undock the window to let it jump to the opposite corner when the pointer enters.
 - **Combat pause** — Chinese caption cues such as “暂停” or “清怪” pause playback and dim the window. Press `~` or your custom play key when ready to resume and restore opacity.
-- **Live chat overlay** — Project livestream messages around the minimap, radar and player. Adjust position, size, speed and opacity independently of Bilibili’s own video comments.
+- **Comment overlay** — Enable both **弹幕投射** and the comment switch in the floating player. Video comments and live messages scroll around the minimap, radar and player. Adjust the position, size, speed and opacity.
 
 ### Follow the route
 
 - **Direction indicator** — A 30° arc around your in-game minimap follows the player arrow in the upper-left corner of the video. Only the arrow in the video determines the arc’s heading.
-- **Guide radar** — Locate both players on a full map of Teyvat. A badge shows direction and approximate distance, then pulses when you get close. If the full map is unavailable or a position cannot be located, GuoGuo looks for overlapping terrain on the two minimaps.
+- **Guide radar** — Locate both players on a full map of Teyvat. A badge with the uploader’s avatar shows direction and approximate distance, then pulses when you get close. If the full map is unavailable or a position cannot be located, GuoGuo looks for overlapping terrain on the two minimaps.
 - **Dialogue assistance** — Recognize dialogue and send mouse clicks in Genshin Impact or Honkai: Star Rail. Selecting ordinary dialogue options requires a separate opt-in.
 
 > [!WARNING]
@@ -49,15 +49,15 @@ The launcher uses Simplified Chinese. Labels below match the interface.
 
 | Portable archive | Target |
 | --- | --- |
-| `GuoGuo_0.2.1_windows-x64.zip` | Recommended for most Intel and AMD PCs |
-| `GuoGuo_0.2.1_windows-x86.zip` | 32-bit Windows or compatibility needs |
-| `GuoGuo_0.2.1_windows-arm64.zip` | Windows on Arm with native .NET Framework 4.8.1, pending hardware validation |
+| `GuoGuo_0.2.2_windows-x64.zip` | Recommended for most Intel and AMD PCs |
+| `GuoGuo_0.2.2_windows-x86.zip` | 32-bit Windows or compatibility needs |
+| `GuoGuo_0.2.2_windows-arm64.zip` | Windows on Arm with native .NET Framework 4.8.1, pending hardware validation |
 
 This preview is unsigned. The build script writes the portable archives to `dist`.
 
 ## Default shortcuts
 
-**When Genshin runs as administrator**, click **快捷键 → 启用游戏热键** and verify the prompt for the bundled `GuoGuo.Keys.exe`. Only this small receiver requests elevation. Enable it again after reopening GuoGuo or changing the playback binding.
+**When Genshin runs as administrator**, click **快捷键 → 启用游戏热键** and verify the prompt for the bundled `GuoGuo.Keys.exe`. Only this small receiver requests elevation. Enable it again after reopening GuoGuo or changing the keyboard binding for playback or immersive mode.
 
 | Action | Keyboard | Mouse / XInput controller |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ On a US keyboard, press the key below Esc without Shift for `~`. When a player i
 
 | Data | Default location or use |
 | --- | --- |
-| Preferences, video library and radar avatar | `%LOCALAPPDATA%\GuoGuo\Data\library.json` with a `library.json.bak` backup |
+| Preferences, video library and fallback avatar | `%LOCALAPPDATA%\GuoGuo\Data\library.json` with a `library.json.bak` backup |
 | Browser session and cache | Sign-in and playback share `Browser`. The launcher uses `Launcher` separately |
 | Radar captures | `RadarFrames` in the data folder holds JPEG crops of the game and video minimaps |
 | Selected data location | `%LOCALAPPDATA%\GuoGuo\location.txt` after a change |
@@ -104,7 +104,7 @@ Use `-Arch x86` or `-Arch arm64` to change targets. See [development notes](docs
 - Direction and radar require the game in the foreground and the player visible. Exclusive fullscreen, obstructions, low resolution or rotating minimaps can interfere with detection. Indicators hide when readings are unreliable.
 - The full map covers only the regions shown in that file. Distance is a horizontal estimate that ignores elevation and detours. Underground or layered terrain can produce false matches.
 - Combat pause accepts webpage captions, SRT, WebVTT and Bilibili JSON. Burned-in subtitles require Windows Chinese OCR. Duplicated, obscured or missing text may produce false or missed pauses.
-- Video quality, account sessions and live chat depend on site permissions, page structure and connectivity. Immersive mode shows only video, so Bilibili’s own comments may be hidden.
+- Video quality, account sessions and comments depend on site permissions, page structure and connectivity. Public uploader avatars are fetched from Bilibili for the current player. With a canvas renderer, the public comments for that episode may differ from your personal filters.
 
 ## Documentation
 

@@ -17,9 +17,9 @@ const pages = {
 const features = {
   direction: ['方向提醒', '跟随视频箭头朝向'],
   radar: ['主播雷达', '查看方位与距离'],
-  immersive: ['沉浸模式', '隐藏边框与鼠标穿透'],
+  immersive: ['沉浸模式', '淡化浮窗并穿透鼠标'],
   autoPause: ['清怪暂停', '识别清怪或暂停提示'],
-  danmaku: ['弹幕投射', '直播弹幕自动避让'],
+  danmaku: ['弹幕投射', '跟随浮窗弹幕开关'],
   dialog: ['自动对话', '允许快捷键启用'],
 };
 const keyNames = {
@@ -239,10 +239,10 @@ function tools() {
       block(
         '雷达头像',
         row(
-          '主播徽章',
-          data.hasAvatar ? '已使用自定义头像' : '可导入正方形图片作为雷达头像。',
-          btn('avatar', '选择图片', 'file') +
-            (data.hasAvatar ? btn('restoreAvatar', '恢复默认', '', 'ghost') : '')
+          '自动使用 UP 主头像',
+          data.hasAvatar ? '本地视频或无法读取时显示备用头像。' : '可为本地视频或无法读取头像的攻略选择备用图片。',
+          btn('avatar', '备用图片', 'file') +
+            (data.hasAvatar ? btn('restoreAvatar', '清除备用', '', 'ghost') : '')
         )
       )
     );
@@ -257,7 +257,7 @@ function tools() {
           option(
             'immersive',
             '沉浸模式',
-            '只显示视频，点击穿透到下方窗口。按 ' + keyLabel('immersive') + ' 退出。'
+            '浮窗不透明度降至原来的 24%，鼠标可穿透。再按 ' + keyLabel('immersive') + ' 恢复。'
           ) +
           option('hole', '光标挖孔', '沉浸模式下，在光标周围留出圆形区域。') +
           option(
@@ -295,8 +295,8 @@ function tools() {
     return (
       top +
       block(
-        '直播间弹幕',
-        option('danmaku', '投射弹幕', '从浮窗中的直播页面获取弹幕，自动避让小地图、雷达和浮窗。') +
+        '视频与直播弹幕',
+        option('danmaku', '弹幕投射', '同时打开浮窗内的 B 站弹幕，在游戏中滚动显示，自动避让小地图、雷达和浮窗。') +
           row(
             '显示区域',
             '',
@@ -342,11 +342,11 @@ function tools() {
 function keys() {
   return (
     block(
-      '游戏内播放键',
+      '游戏内快捷键',
       row(
         '管理员模式游戏',
-        data.gameKeys ? '独立热键组件正在运行。退出锅锅或更改播放键时会自动关闭。' :
-          '原神以管理员身份运行时，可让独立组件接收播放键。需在 Windows 中确认，仅本次运行有效。',
+        data.gameKeys ? '独立热键组件正在运行。退出锅锅或更改播放、沉浸键时会自动关闭。' :
+          '原神以管理员身份运行时，可让独立组件接收播放和沉浸键。需在 Windows 中确认，仅本次运行有效。',
         btn('gameKeys', data.gameKeys ? '关闭组件' : '启用游戏热键', '', data.gameKeys ? 'ghost' : 'primary')
       )
     ) +
@@ -383,7 +383,7 @@ function settings() {
       'B 站播放',
       row('B 站账号', '在官方网页完成登录，攻略浮窗会沿用该登录状态。', login()) +
         option('biliSubtitles', '自动开启中文字幕', '优先简体字幕。部分字幕需要登录后才能使用。') +
-        option('biliDanmaku', '开启视频弹幕', '使用 B 站播放器自带的弹幕，与直播间弹幕投射分开控制。') +
+        option('biliDanmaku', '默认开启视频弹幕', '打开攻略时开启 B 站弹幕。投射到游戏还需开启「跑图辅助 → 弹幕投射」。') +
         option('highest', '优先最高画质', '根据视频和账号权限，选择可用的最高清晰度。')
     ) +
     block(
@@ -417,7 +417,7 @@ function settings() {
     block(
       '关于锅锅',
       row(
-        '锅锅 GuoGuo · 0.2.1',
+        '锅锅 GuoGuo · 0.2.2',
         'Windows 桌面跑图助手，视频通过系统 WebView2 播放。',
         btn('page', '使用指南', 'help', 'secondary', 'help')
       )
@@ -449,7 +449,7 @@ function help() {
       '4　字幕与弹幕',
       '清怪暂停会读取网页字幕、导入的字幕或画面文字。暂停后按 <kbd>' +
         keyLabel('toggle') +
-        '</kbd> 继续播放并恢复原不透明度。视频弹幕和画质可在偏好设置中调整，直播弹幕投射在跑图辅助中设置。'
+        '</kbd> 继续播放并恢复原不透明度。要在游戏中看到弹幕，请同时打开「跑图辅助 → 弹幕投射」和浮窗内的弹幕开关。'
     ) +
     row(
       '5　停止辅助',
