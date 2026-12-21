@@ -6,7 +6,7 @@
 
 Keep a video guide in the lower-left corner, follow its minimap arrow and pause for combat.
 
-![Preview](https://img.shields.io/badge/preview-0.2.2-00977b?style=flat-square&labelColor=203139)
+![Preview](https://img.shields.io/badge/preview-0.2.3-00977b?style=flat-square&labelColor=203139)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2384cf?style=flat-square&labelColor=203139)
 ![WebView2](https://img.shields.io/badge/player-WebView2-149583?style=flat-square&labelColor=203139)
 
@@ -22,15 +22,17 @@ Keep a video guide in the lower-left corner, follow its minimap arrow and pause 
 
 ### Watch a guide while playing
 
-- **Floating player** — Play Bilibili videos, livestreams and local files. Sign in before playing, bookmark a guide and resume later. GuoGuo enables available Chinese subtitles, turns off scrolling video comments and selects the highest quality available to your account by default.
+- **Floating player** — Play Bilibili videos, livestreams and local files. Click or drag the progress bar below the title to seek in a video. Sign in before playing, bookmark a guide and resume later. GuoGuo enables available Chinese subtitles, turns off scrolling video comments and selects the highest quality available to your account by default.
 - **Immersive mode** — Press `0` for click-through at 24% of your normal opacity. Press it again to restore the window. You can also add a cutout around the pointer. Undock the window to let it jump to the opposite corner when the pointer enters.
 - **Combat pause** — Chinese caption cues such as “暂停” or “清怪” pause playback and dim the window. Press `~` or your custom play key when ready to resume and restore opacity.
-- **Comment overlay** — Enable both **弹幕投射** and the comment switch in the floating player. Video comments and live messages scroll around the minimap, radar and player. Adjust the position, size, speed and opacity.
+- **Comment overlay** — Enable both **弹幕投射** and the Bilibili comment switch. Comments scroll only over the game, avoiding the minimap, radar and player. Turn off **弹幕投射** to show them in the player again. Adjust their position, size, speed and opacity.
+
+<img src="docs/assets/player.png" alt="Playback controls and seek bar in the floating player" width="560">
 
 ### Follow the route
 
 - **Direction indicator** — A 30° arc around your in-game minimap follows the player arrow in the upper-left corner of the video. Only the arrow in the video determines the arc’s heading.
-- **Guide radar** — Locate both players on a full map of Teyvat. A badge with the uploader’s avatar shows direction and approximate distance, then pulses when you get close. If the full map is unavailable or a position cannot be located, GuoGuo looks for overlapping terrain on the two minimaps.
+- **Guide radar** — Locate both players on a full map of Teyvat. A badge with the uploader’s avatar shows direction and approximate distance, then pulses when you get close. An amber **异层** label indicates different map layers. If the full map is unavailable or a position cannot be located, GuoGuo looks for overlapping terrain on the two minimaps.
 - **Dialogue assistance** — Recognize dialogue and send mouse clicks in Genshin Impact or Honkai: Star Rail. Selecting ordinary dialogue options requires a separate opt-in.
 
 > [!WARNING]
@@ -44,14 +46,14 @@ The launcher uses Simplified Chinese. Labels below match the interface.
 2. **Open a guide**. Click **登录 B 站** to sign in on Bilibili’s official page, then select **完成并关闭**. Paste a video URL, BV code or livestream link and click **开始跑图**. For local videos, click **本地视频**. H.264 MP4 is recommended.
 3. **Start the game**. Use windowed or borderless mode at 1920 × 1080 for best results. You can select `YuanShen.exe` or `GenshinImpact.exe` under **偏好设置** to launch Genshin Impact manually from the home page. To move or resize the player, turn off **固定在左下角** under **跑图辅助 → 悬浮窗**.
 4. **Calibrate the minimaps**. Set both minimaps north-up. Under **跑图辅助 → 方向与雷达**, select **键鼠布局** for keyboard and mouse or **手柄布局** for a controller. If the video is cropped or letterboxed, select **画面校准** and drag from the minimap’s center to its edge.
-5. **Enable guide radar if needed**. Select **自动检测** or use **选择全图** to open `Assets\Map\Teyvat\Teyvat_0_256.png` in your BetterGI installation. The archive does not include a map. Without one, start close to the guide.
+5. **Enable guide radar if needed**. Under **定位地图**, select **下载地图**. The base map, city and underground layers come from [BetterGI’s asset repository](https://github.com/babalae/bettergi-libraries) and [NuGet](https://www.nuget.org/packages/BetterGI.Assets.Map/1.0.28). They take about 45 MB and work offline without installing BetterGI. Use **自动检测** or **选择全图** for existing maps, or **导入离线包** to [import a local package](docs/vision.md#定位地图).
 6. **Return to the game** with the player visible. Press `0` to enter or exit immersive mode. For video parts, subtitles or manual quality selection, exit immersive mode and click **网页** on the player.
 
 | Portable archive | Target |
 | --- | --- |
-| `GuoGuo_0.2.2_windows-x64.zip` | Recommended for most Intel and AMD PCs |
-| `GuoGuo_0.2.2_windows-x86.zip` | 32-bit Windows or compatibility needs |
-| `GuoGuo_0.2.2_windows-arm64.zip` | Windows on Arm with native .NET Framework 4.8.1, pending hardware validation |
+| `GuoGuo_0.2.3_windows-x64.zip` | Recommended for most Intel and AMD PCs |
+| `GuoGuo_0.2.3_windows-x86.zip` | 32-bit Windows or compatibility needs |
+| `GuoGuo_0.2.3_windows-arm64.zip` | Windows on Arm with native .NET Framework 4.8.1, pending hardware validation |
 
 This preview is unsigned. The build script writes the portable archives to `dist`.
 
@@ -79,8 +81,11 @@ On a US keyboard, press the key below Esc without Shift for `~`. When a player i
 | Preferences, video library and fallback avatar | `%LOCALAPPDATA%\GuoGuo\Data\library.json` with a `library.json.bak` backup |
 | Browser session and cache | Sign-in and playback share `Browser`. The launcher uses `Launcher` separately |
 | Radar captures | `RadarFrames` in the data folder holds JPEG crops of the game and video minimaps |
+| Map files | Downloads and imports go to `Maps\Teyvat-1.0.28` in the data folder. Select **定位地图 → 更改位置** to choose a separate folder |
 | Selected data location | `%LOCALAPPDATA%\GuoGuo\location.txt` after a change |
-| Local videos, subtitles and map | Original files stay in place. History contains paths or URLs |
+| Local videos, subtitles and manually selected maps | Original files stay in place. History contains paths or URLs |
+
+**Opening a link does not automatically save a video file.** WebView2 may cache page content and media. Confirming **×** in the library removes the entry, its progress and any bookmark. Local files and browser caches stay in place.
 
 **Capture retention** is under **偏好设置 → 本地数据**. Active radar saves at most one pair of minimap crops per second. The default retention period is 30 seconds, with a maximum of 120 seconds. Choose 0 to keep tracking without saving images. While running, GuoGuo regularly removes expired images and enforces limits of 120 pairs and 32 MiB. Locked files may take longer to clear.
 
