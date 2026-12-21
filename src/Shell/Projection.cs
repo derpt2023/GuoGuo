@@ -56,10 +56,13 @@ namespace GuoGuo
             if (P.radar && mapProblem != "") vision += " · " + mapProblem;
             if (P.cacheSeconds > 0 && cacheProblem != "") vision += " · " + cacheProblem;
             TraceStatus(vision);
+            string caption = P.ocr ? reader.Status : "画面识别已关闭";
+            if (cues.Due.HasValue)
+                caption = Math.Max(0, (cues.Due.Value-now).TotalSeconds).ToString("0.0") + " 秒后暂停";
             Send(new { type="live", game=running, seconds=current==null?0:current.seconds,
                 vision=game.IsEmpty ? "等待游戏切到前台 · " + vision : vision,
                 talk="自动对话 · " + DialogStatus,
-                caption=(P.ocr ? reader.Status : "画面识别已关闭") + " · " + (subtitle == "" ? "等待字幕" : subtitle) });
+                caption=caption + " · " + (subtitle == "" ? "等待字幕" : subtitle) });
         }
 
         void Render(object sender, EventArgs e)

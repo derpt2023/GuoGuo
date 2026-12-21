@@ -13,6 +13,7 @@ namespace GuoGuo
         BiliLoginForm login;
         Entry current;
         readonly Cues cues = new Cues();
+        readonly Timer cueTimer = new Timer();
         DateTime lastSave, lastTrack;
         string subtitle = "";
         bool faded, progressDirty;
@@ -76,7 +77,18 @@ namespace GuoGuo
                 }
             }
             next.Icon = Icon;
-            next.Resumed += () => { if (player == next && cues.Combat) RestoreOpacity(); };
+            next.PlayingChanged += playing =>
+            {
+                if (player != next) return;
+                if (playing && cues.Combat) RestoreOpacity();
+            };
+            next.PlaybackInterrupted += () =>
+            {
+                if (player != next) return;
+                generation++; // Discard any OCR result from before the pause or seek.
+                cueTimer.Stop();
+                cues.CancelPending();
+            };
             next.SetBiliOptions(P.biliDanmaku, P.highest, P.biliSubtitles);
             next.Subtitle += text => { if (player == next) Cue(text, true); };
             next.AuthorAvatar += image => { if (player == next) SetAuthorAvatar(image); };
@@ -113,6 +125,7 @@ namespace GuoGuo
 
         void ResetSession()
         {
+            cueTimer.Stop();
             cues.Reset(); chat.Clear();
             navigator.Dispose();
             navigator = new Navigator();
@@ -233,19 +246,62 @@ namespace GuoGuo
             player.Command(action);
         }
 
-        void Cue(string text, bool track)
+        void Cue(string text, bool track, bool test = false)
         {
-            if (closing || String.IsNullOrWhiteSpace(text)) return;
+            if (closing) return;
+            if (String.IsNullOrWhiteSpace(text))
+            {
+                if (test) Notice("请输入一句攻略字幕");
+                return;
+            }
             var now = DateTime.UtcNow;
+            if (test && cues.Due.HasValue)
+            {
+                Notice("正在等待暂停，请稍后再测试");
+                return;
+            }
             if (track) lastTrack = now;
             subtitle = text;
-            if (P.autoPause && cues.Accept(text, now))
+            if (test && (player == null || !player.Playing))
             {
-                if (player != null) player.Command("pause");
-                Notice(player == null ? "已匹配清怪暂停" : "已暂停 · 按播放键继续");
-                if (player == null) cues.Reset();
+                // A dry run must never leave a pending pause for the next video.
+                var probe = new Cues();
+                probe.Configure(P);
+                Notice(probe.Accept(text, now) ? "已匹配 · 立即暂停" : probe.Due.HasValue ?
+                    "已匹配 · 延迟 " + P.pauseDelay + " 秒暂停" : "这句字幕未触发暂停");
+                return;
             }
-            if (faded != (P.fade && cues.Combat)) ApplyPlayer();
+            if (!P.autoPause || player == null || !player.Playing) return;
+            if (cues.Accept(text, now)) PauseGuide();
+            else if (cues.Due.HasValue)
+            {
+                if (!cueTimer.Enabled) SchedulePause();
+                if (test) Notice("已匹配 · " + P.pauseDelay + " 秒后暂停");
+            }
+            else if (test) Notice("这句字幕未触发暂停");
+        }
+
+        void SchedulePause()
+        {
+            double ms = (cues.Due.Value - DateTime.UtcNow).TotalMilliseconds;
+            cueTimer.Interval = (int)Math.Max(1, Math.Min(60000, Math.Ceiling(ms)));
+            cueTimer.Start();
+        }
+
+        void CheckPause(object sender, EventArgs e)
+        {
+            cueTimer.Stop();
+            if (closing || !cues.Due.HasValue) return;
+            if (!P.autoPause || player == null || !player.Playing) cues.CancelPending();
+            else if (cues.Tick(DateTime.UtcNow)) PauseGuide();
+            else SchedulePause();
+        }
+
+        void PauseGuide()
+        {
+            player.Command("pause");
+            Notice("已暂停 · 按播放键继续");
+            ApplyPlayer();
         }
     }
 }

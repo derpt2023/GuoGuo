@@ -102,6 +102,7 @@ namespace GuoGuo
                 Configure();
                 updates.Tick += UpdateState;
                 updates.Start();
+                cueTimer.Tick += CheckPause;
                 anim.Tick += Render;
                 anim.Interval = 95;
                 anim.Start();
@@ -123,7 +124,8 @@ namespace GuoGuo
 
         void State(bool clear = false)
         {
-            Send(new { type="state", prefs=P, items=Data.items, root=store.Root, clear=clear, hasAvatar=Data.avatar!=null, gamePath=Data.gamePath, mapPath=atlasPath,
+            Send(new { type="state", prefs=P, defaultPauseKeywords=Preferences.DefaultPauseKeywords,
+                items=Data.items, root=store.Root, clear=clear, hasAvatar=Data.avatar!=null, gamePath=Data.gamePath, mapPath=atlasPath,
                 maps = MapState(), update=UpdateStateInfo(),
                 gameKeys=gameKeys != null && gameKeys.Ready, gameDialog=RemoteDialog,
                 playing=current == null ? "" : current.source });
@@ -151,6 +153,8 @@ namespace GuoGuo
             if (!P.dialog && dialog.Enabled) dialog.Enabled = false;
             dialog.SelectOptions = P.selectOptions;
             if (!P.danmaku) chat.Clear();
+            cues.Configure(P);
+            if (!cues.Due.HasValue) cueTimer.Stop();
             if (!P.autoPause) cues.Resume(DateTime.UtcNow);
             if (!P.radar) atlas = null;
             CleanFrames();
@@ -185,6 +189,7 @@ namespace GuoGuo
             StopTrace();
             dialog.Dispose();
             if (player != null) player.Close();
+            cueTimer.Dispose();
             navigator.Dispose();
             overlay.Dispose();
             try { store.Save(); }

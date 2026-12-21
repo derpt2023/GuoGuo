@@ -22,15 +22,17 @@ namespace GuoGuo
         string pageAddress, pageSource;
         double resume;
         double[] viewport;
-        bool editing, ready, problem, playing, projection;
+        bool editing, ready, problem, projection;
         bool siteDanmaku = false, siteHighest = true, siteSubtitles = true;
         bool ClosedOrClosing { get { return IsDisposed || Disposing; } }
 
         public event Action<string> Subtitle, Danmaku, Notice;
-        public event Action Resumed, ProjectionReset;
+        public event Action<bool> PlayingChanged;
+        public event Action PlaybackInterrupted, ProjectionReset;
         public event Action<Bitmap> AuthorAvatar;
         public double Seconds { get; private set; }
         public bool HasProgress { get; private set; }
+        public bool Playing { get; private set; }
         public string Source { get; private set; }
         public string VideoTitle { get; private set; }
         public bool IsEditing { get { return ContainsFocus && editing; } }
@@ -102,7 +104,8 @@ namespace GuoGuo
                 core.NavigationStarting += (s,e) =>
                 {
                     if (!Approved(e.Uri)) { e.Cancel = true; return; }
-                    ready = problem = editing = playing = false;
+                    ready = problem = editing = Playing = false;
+                    InterruptPlayback();
                     if (projection && ProjectionReset != null) ProjectionReset();
                     viewport = null;
                     previous = "";
@@ -111,8 +114,14 @@ namespace GuoGuo
                 core.SourceChanged += (s,e) =>
                 {
                     pageAddress = core.Source;
+                    string prior = pageSource;
                     pageSource = target.IsFile ? Source : BiliPage.HistoryLink(pageAddress);
                     if (pageSource == null && pageAddress == target.AbsoluteUri) pageSource = target.AbsoluteUri;
+                    if (prior != null && prior != pageSource)
+                    {
+                        previous = "";
+                        InterruptPlayback();
+                    }
                     ChangeAuthorPage(pageAddress);
                 };
                 core.NavigationCompleted += (s,e) =>
@@ -190,6 +199,13 @@ namespace GuoGuo
                 case "resetChat":
                     if (projection && ProjectionReset != null) ProjectionReset();
                     break;
+                case "resetCues":
+                    if (e.Source == pageAddress)
+                    {
+                        previous = "";
+                        InterruptPlayback();
+                    }
+                    break;
                 case "chat":
                     if (projection && data.playing && data.enabled && authorPage != null && AuthorPage(e.Source) == authorPage &&
                         Danmaku != null && !String.IsNullOrWhiteSpace(data.text) && data.text.Length <= 250)
@@ -215,11 +231,14 @@ namespace GuoGuo
                         HasProgress = true;
                         resume = 0;
                     }
-                    bool resumed = !playing && data.playing;
-                    playing = data.playing;
-                    if (resumed && Resumed != null) Resumed();
+                    if (Playing != data.playing)
+                    {
+                        Playing = data.playing;
+                        if (!Playing) InterruptPlayback();
+                        if (PlayingChanged != null) PlayingChanged(Playing);
+                    }
                     string line = track != null ? track.At(Seconds) : data.caption ?? "";
-                    if (line != previous)
+                    if (Playing && data.mediaReady && line != previous)
                     {
                         previous = line;
                         if (line.Length > 0 && line.Length <= 300 && Subtitle != null) Subtitle(line);
@@ -260,8 +279,15 @@ namespace GuoGuo
             Post(new { projection });
         }
 
+        void InterruptPlayback()
+        {
+            if (PlaybackInterrupted != null) PlaybackInterrupted();
+        }
+
         public void Command(string action)
         {
+            if (action == "back" || action == "forward" || action == "pause" || (action == "toggle" && Playing))
+                InterruptPlayback();
             switch (action)
             {
                 case "chatToggle":
@@ -278,6 +304,7 @@ namespace GuoGuo
         public void ImportSubtitles(string file)
         {
             track = SubtitleTrack.Load(file);
+            InterruptPlayback();
             previous = "";
             Alert("已加载字幕 · " + Path.GetFileName(file));
         }

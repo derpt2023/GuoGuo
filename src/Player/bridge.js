@@ -672,7 +672,9 @@
 
   for (const type of ['pause', 'seeking', 'emptied', 'ended']) {
     document.addEventListener(type, (event) => {
-      if (event.target !== video || !chat) return;
+      if (event.target !== video) return;
+      if (type === 'seeking' || type === 'emptied') send({ kind: 'resetCues' });
+      if (!chat) return;
       chat.recent.clear();
       chat.index = 0;
       chat.since = video.currentTime - .1;

@@ -205,6 +205,7 @@ namespace GuoGuo
             string dim = await core.ExecuteScriptAsync("document.querySelector('#page').scrollWidth-document.querySelector('#page').clientWidth");
             Expect(dim=="0","small screen");
             using (var file = File.Create(".cache/small.png")) await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
+            await CuePanelTests.Preview(core, work);
             await BadgeTests.Preview(core, work);
             await Task.Delay(400);
             Expect(Application.OpenForms.OfType<Overlay>().Any(x => x.Visible), "native HUD rendering");

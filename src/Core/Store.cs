@@ -24,6 +24,10 @@ namespace GuoGuo
     {
         public bool direction = true, radar = false, immersive, hole = true, dodge = false;
         public bool autoPause = true, fade = true, ocr = true, pinned = true;
+        public static string[] DefaultPauseKeywords { get { return new[] { "暂停", "清怪", "镇守" }; } }
+        public const int MaxKeywordLength = 32;
+        public string[] pauseKeywords = DefaultPauseKeywords;
+        public double pauseDelay;
         public bool dock = true, biliDanmaku = false, biliSubtitles = true, highest = true;
         public int cacheSeconds = 30;
         public bool autoUpdate = true, autoGameKeys = false;
@@ -47,6 +51,13 @@ namespace GuoGuo
             string problem = Hotkeys.Validate(keys);
             if (problem != null) throw new InvalidDataException(problem);
             gameMap.Validate(); videoMap.Validate();
+            // Preserve the player's spelling and order, including an explicitly empty list.
+            pauseKeywords = (pauseKeywords ?? DefaultPauseKeywords)
+                .Select(word => (word ?? "").Trim()).Where(word => word.Length <= MaxKeywordLength)
+                .GroupBy(Cues.Normalize, StringComparer.OrdinalIgnoreCase).Where(group => group.Key.Length > 0)
+                .Take(10).Select(group => group.First()).ToArray();
+            pauseDelay = Double.IsNaN(pauseDelay) ? 0 :
+                Math.Round(Math.Max(0, Math.Min(60, pauseDelay)), 1, MidpointRounding.AwayFromZero);
             cacheSeconds = Math.Max(0, Math.Min(120, cacheSeconds));
             opacity = Math.Max(15, Math.Min(100, opacity));
             badgeOpacity = Math.Max(0, Math.Min(100, badgeOpacity));

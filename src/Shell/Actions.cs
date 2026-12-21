@@ -49,7 +49,10 @@ namespace GuoGuo
                         var next = Store.Json.ConvertToType<Preferences>(payload);
                         next.dialog = next.dialog && P.dialog;
                         next.selectOptions = next.selectOptions && P.selectOptions;
-                        Change(next); break;
+                        int count = next.pauseKeywords == null ? 0 : next.pauseKeywords.Length;
+                        Change(next);
+                        if (next.pauseKeywords.Length < count) Notice("已忽略重复或无效的关键词");
+                        break;
                     case "keys":
                         var keys = Store.Json.ConvertToType<Dictionary<string,string>>(payload);
                         string error = Hotkeys.Validate(keys);
@@ -101,7 +104,7 @@ namespace GuoGuo
                         P.badgeOpacity = Preferences.DefaultBadgeOpacity;
                         P.nearBadgeOpacity = Preferences.DefaultNearBadgeOpacity;
                         Change(P); break;
-                    case "cue": Cue(value, true); Preview(IndicatorSample.None); break;
+                    case "cue": Cue(value, false, true); break;
                     case "calibrate":
                         if (player == null || !player.Visible) { Notice("请先打开视频并显示浮窗"); break; }
                         using (Bitmap frame = await player.CaptureSourceAsync())

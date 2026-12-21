@@ -1,0 +1,66 @@
+#pause-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#reset-keywords {
+  margin-left: auto;
+}
+.pause-entry {
+  margin: 10px 0 6px;
+}
+.pause-editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  background: #fbfdfd;
+  border: 1px solid #dce6e8;
+  border-radius: 9px;
+}
+.pause-editor:focus-within {
+  border-color: #20bda3;
+}
+#pause-keyword {
+  flex: 1 0 169px;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+}
+#pause-tags {
+  display: contents;
+}
+.pause-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 3px 3px 10px;
+  background: #def5ef;
+  color: #086f60;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pause-tag button {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+.pause-tag button:hover {
+  background: #c0e9df;
+}
+.cue-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-block: 1px solid #edf1f2;
+}
+.card .cue-options .row + .row {
+  border-top: 0;
+  border-left: 1px solid #edf1f2;
+}

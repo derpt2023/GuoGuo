@@ -287,6 +287,7 @@ namespace GuoGuo
             Invalidate(chrome.Bounds);
             if (pressed == ChromePart.Progress && chrome.HasDuration)
             {
+                InterruptPlayback();
                 Post(new { action="seek", fraction=chrome.Fraction(e.X) });
                 return;
             }

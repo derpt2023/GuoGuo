@@ -82,11 +82,25 @@ namespace GuoGuo
             await ui.ExecuteScriptAsync("document.querySelector('[data-act=favorite]').click()");
             await PlaybackChecks.Wait(() => current.favorite, 40, "favorite P2");
 
+            P.pauseDelay = 10;
+            Configure();
+            await core.ExecuteScriptAsync(@"v.currentTime=5;
+                window.line = document.body.appendChild(document.createElement('div'));
+                line.className='subtitle-item-text'; line.textContent='镇守'");
+            await PlaybackChecks.Wait(() => cues.Due.HasValue, 30, "P2 pending pause");
+            var deadline = cues.Due;
+            await core.ExecuteScriptAsync("v.currentTime=17; v.dispatchEvent(new Event('seeking'))");
+            await PlaybackChecks.Wait(() => cues.Due > deadline && player.Seconds == 17, 30, "same cue after seek");
+
             // The address and title change one report before the old media clock resets.
             bool switched = false;
             core.WebMessageReceived += (s, e) => { if (e.WebMessageAsJson.Contains("\"title\":\"P4\"")) switched = true; };
-            await core.ExecuteScriptAsync("history.pushState({}, '', '?p=4&cid=222&t=17'); document.title='P4'");
+            await core.ExecuteScriptAsync("line.remove(); history.pushState({}, '', '?p=4&cid=222&t=17'); document.title='P4'");
             await PlaybackChecks.Wait(() => switched, 40, "part transition");
+            if (cues.Due.HasValue || cueTimer.Enabled) throw new Exception("Pending pause crossed parts");
+            P.pauseDelay = 0;
+            Configure();
+            Console.WriteLine("PASS repeated caption after seek and cancel on part change");
             if (player.Source != Guide + "?p=2" || player.Seconds != 17)
                 throw new Exception("P4 inherited P2's position");
             await core.ExecuteScriptAsync("v.currentTime=0");

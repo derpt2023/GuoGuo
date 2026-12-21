@@ -53,7 +53,8 @@ namespace GuoGuo
             var now = DateTime.UtcNow;
             var target = GameWindow.ForegroundBounds();
             bool maps = !target.IsEmpty && (prefs.direction || prefs.radar);
-            bool ocr = prefs.ocr && prefs.autoPause && !cues.Combat && reader.Available &&
+            bool ocr = prefs.ocr && prefs.autoPause && prefs.pauseKeywords.Length > 0 && movie.Playing &&
+                !cues.Combat && !cues.Due.HasValue && reader.Available &&
                 (now-lastTrack).TotalSeconds > 3 && (now-lastOcr).TotalMilliseconds >= 400;
             if (!maps && !ocr) return;
             reading = true;

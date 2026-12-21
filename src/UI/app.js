@@ -18,7 +18,7 @@ const features = {
   direction: ['方向提醒', '跟随视频箭头朝向'],
   radar: ['主播雷达', '查看方位与距离'],
   immersive: ['沉浸模式', '淡化浮窗并穿透鼠标'],
-  autoPause: ['清怪暂停', '识别清怪或暂停提示'],
+  autoPause: ['清怪暂停', '按字幕关键词暂停攻略'],
   danmaku: ['弹幕投射', '跟随浮窗弹幕开关'],
   dialog: ['自动对话', '允许快捷键启用'],
 };
@@ -280,29 +280,7 @@ function tools() {
           )
       )
     );
-  if (group === 'captions')
-    return (
-      top +
-      block(
-        '清怪暂停',
-        option(
-          'autoPause',
-          '自动暂停攻略',
-          '字幕提示「暂停」「清怪」等操作时立即暂停，按 <kbd>' + keyLabel('toggle') + '</kbd> 继续播放。'
-        ) +
-          option('fade', '暂停时半透明', '清怪期间降低浮窗不透明度，恢复播放时还原。', !prefs.autoPause) +
-          option('ocr', '读取画面内嵌字幕', '使用 Windows 中文 OCR 识别画面下方。可关闭以节省资源。') +
-          row('本地字幕', '播放视频后可加载与时间轴对应的字幕文件。', btn('subtitles', '导入字幕', 'file')) +
-          '<div class="meta" id="caption"></div>'
-      ) +
-      block(
-        '测试字幕规则',
-        row('输入一句攻略字幕', '测试会按当前设置控制正在播放的视频。') +
-          '<div class="row"><input class="field chatbox" id="cue" maxlength="120" placeholder="试试「这里先暂停一下，把怪清掉」">' +
-          btn('cue', '测试', '', 'primary') +
-          '</div>'
-      )
-    );
+  if (group === 'captions') return top + cuePanel.html();
   if (group === 'chat')
     return (
       top +
@@ -484,7 +462,7 @@ function help() {
     ) +
     row(
       '4　字幕与弹幕',
-      '清怪暂停会读取网页字幕、导入的字幕或画面文字。暂停后按 <kbd>' +
+      '在「跑图辅助 → 清怪暂停」设置触发关键词和暂停延迟。可读取网页字幕、导入的字幕或画面文字。暂停后按 <kbd>' +
         keyLabel('toggle') +
         '</kbd> 继续播放并恢复原不透明度。要在游戏中看到弹幕，请同时打开「跑图辅助 → 弹幕投射」和浮窗内的弹幕开关。'
     ) +
@@ -509,6 +487,7 @@ function draw() {
   $('#page').innerHTML =
     '<div class="wrap">' + { home, library, tools, keys, settings, help }[page]() + '</div>';
   badgePanel.mount();
+  cuePanel.mount();
   // A saved setting redraws the page. Preserve focus for repeated arrow-key adjustments.
   if (activeRange) $('#page input[data-field="' + CSS.escape(activeRange) + '"]')?.focus({ preventScroll: true });
   $('#page').scrollTop = scroll;
@@ -662,7 +641,8 @@ window.chrome.webview.addEventListener('message', ({ data: msg }) => {
     data = msg;
     prefs = data.prefs;
     if (msg.clear) draft = '';
-    draw();
+    if ($('#pause-keyword')) cuePanel.sync();
+    else draw();
     showUpdate();
   }
   if (msg.type === 'softwareUpdate' && data) {

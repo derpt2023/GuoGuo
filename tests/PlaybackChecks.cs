@@ -96,7 +96,8 @@ namespace GuoGuo
             if(!remote)
             {
                 var path = Path.Combine(work,"字幕.srt");
-                File.WriteAllText(path,"1\n00:00:01,000 --> 00:00:01,700\n左转清怪\n\n2\n00:00:02,000 --> 00:00:03,500\n开宝箱\n");
+                File.WriteAllText(path,"1\n00:00:01,000 --> 00:00:01,700\n左转清怪\n\n" +
+                    "2\n00:00:02,000 --> 00:00:03,000\n开宝箱\n\n3\n00:00:03,200 --> 00:00:03,700\n前面点亮机关\n");
                 player.ImportSubtitles(path);
             }
             Exception failure = null;
@@ -113,8 +114,22 @@ namespace GuoGuo
                     Console.WriteLine("PASS battle pause at " + player.Seconds);
                     await ui.ExecuteScriptAsync("send('command','toggle')");
                     await Wait(()=>player.Seconds > 2.3 && player.Opacity > .9,50,"resume and restore opacity");
-                    player.Command("pause");
                     Console.WriteLine("PASS manual resume");
+                    // A short cue can disappear well before its deadline.
+                    await ui.ExecuteScriptAsync("prefs.pauseKeywords = ['点亮机关']; prefs.pauseDelay = 0.8; save()");
+                    await Wait(()=>player.Seconds >= 3.5, 30, "custom cue");
+                    if (player.Opacity < .9 || !player.Playing) throw new Exception("Faded before pause deadline");
+                    await Wait(()=>!player.Playing && player.Opacity < .55, 25, "delayed pause");
+                    if (player.Seconds < 3.95 || player.Seconds > 4.75) throw new Exception("Unexpected delayed pause time");
+                    Console.WriteLine("PASS delayed custom pause at " + player.Seconds);
+                    await ui.ExecuteScriptAsync("send('command','toggle')");
+                    await Wait(()=>player.Playing && player.Opacity > .9, 20, "resume after delayed pause");
+                    await ui.ExecuteScriptAsync("prefs.pauseDelay = 0.5; save(); send('cue','点亮机关')");
+                    await Task.Delay(150);
+                    await core.ExecuteScriptAsync("document.querySelector('video').pause()");
+                    await Task.Delay(600);
+                    if (player.Playing || player.Opacity < .9) throw new Exception("Pending cue survived manual pause");
+                    Console.WriteLine("PASS manual pause cancels pending cue");
                     var area = Screen.FromControl(player).WorkingArea;
                     if (Math.Abs(player.Left-area.Left-12)>2 || Math.Abs(player.Bottom-area.Bottom+12)>2)
                         throw new Exception("Bottom left dock");
