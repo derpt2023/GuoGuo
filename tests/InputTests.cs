@@ -23,6 +23,7 @@ namespace GuoGuo
                     "Win32 modifier order");
             CheckMediaKeys();
             CheckChatBindings();
+            CheckGameBindings();
             CheckRawKeys();
             CheckPresses();
             CheckDialogCadence();
@@ -83,25 +84,135 @@ namespace GuoGuo
             var chords = new List<Hotkeys.Chord> {
                 Hotkeys.Chord.Parse("chatToggle","8"), Hotkeys.Chord.Parse("chatToggle","Ctrl+8"),
                 Hotkeys.Chord.Parse("toggle","~"), Hotkeys.Chord.Parse("immersive","0"),
-                Hotkeys.Chord.Parse("chatToggle","Pad:LB+RS"), Hotkeys.Chord.Parse("mute","Ctrl+M")
+                Hotkeys.Chord.Parse("chatToggle","Pad:LB+RS"), Hotkeys.Chord.Parse("mute","Ctrl+M"),
+                Hotkeys.Chord.Parse("toggle","X1"), Hotkeys.Chord.Parse("dialog","-"),
+                Hotkeys.Chord.Parse("dialog","Ctrl+X2"), Hotkeys.Chord.Parse("stop","Ctrl+Shift+F12"),
+                Hotkeys.Chord.Parse("stop","Pad:Back+Start")
             };
             string encoded = MediaBindings.Encode(chords);
-            Require(encoded == "192:48:56,312", "keyboard-only media bindings");
+            Require(encoded == "192,5:48:56,312,-384:::::333:189,262:891,-48", "receiver bindings for all devices");
+            Require(MediaBindings.EventName("stop") == "emergency" && MediaBindings.EventName("dialog") == "dialog",
+                "emergency shortcut independent of component shutdown");
+            const string keyboard = "192:48:56,312:::::333";
             Require(MediaBindings.ForVersion(encoded,0) == "192" &&
-                MediaBindings.ForVersion(encoded,2) == "192:48" && MediaBindings.ForVersion(encoded,3) == encoded,
+                MediaBindings.ForVersion(encoded,2) == "192:48" &&
+                MediaBindings.ForVersion(encoded,3) == "192:48:56,312" &&
+                MediaBindings.ForVersion(encoded,8) == keyboard && MediaBindings.Encode(chords,8) == keyboard &&
+                MediaBindings.ForVersion(encoded,MediaBindings.FullVersion) == encoded,
                 "older receiver compatibility");
-            var decoded = MediaBindings.Decode(encoded);
-            Require(decoded.Count == 4 && decoded[0].Action == "toggle" && decoded[1].Action == "immersive" &&
-                decoded[2].Action == "chatToggle" && decoded[3].Modifiers == 1, "decode chat and modifiers");
+            var decoded = MediaBindings.Decode(keyboard);
+            Require(decoded.Count == 5 && decoded[0].Action == "toggle" && decoded[1].Action == "immersive" &&
+                decoded[2].Action == "chatToggle" && decoded[3].Modifiers == 1 &&
+                decoded[4].Action == "mute" && decoded[4].Modifiers == 1, "decode chat, mute and modifiers");
+            decoded = MediaBindings.Decode(encoded);
+            Require(decoded.Count == chords.Count && MediaBindings.Encode(decoded) == encoded, "full receiver round trip");
+            foreach (var chord in chords)
+                Require(decoded.Exists(c => c.Action == chord.Action && c.Key == chord.Key &&
+                    c.Pad == chord.Pad && c.Modifiers == chord.Modifiers), "restore device for " + chord.Action);
+            Require(MediaBindings.ForVersion("5,-384:48",8) == ":48" &&
+                MediaBindings.ForVersion("::::::::189:891",8) == "", "strip unsupported devices and actions");
             Require(MediaBindings.Decode("::56")[0].Action == "chatToggle" &&
                 MediaBindings.ForVersion("::56",2) == "", "chat-only keyboard configuration");
-            foreach (string bad in new[] { "192::192", "192:48:56:42", "192::5", "1", "192::xyz", "::" })
+            Require(MediaBindings.Decode(":::::::333")[0].Action == "mute" &&
+                MediaBindings.ForVersion(":::::::333",3) == "", "mute-only keyboard configuration");
+            foreach (string bad in new[] { "192::192", "::::::::::189", "5::5", "-384::-384", "1", "192::xyz", "::",
+                "0", "-0", "+5", "16", "255", "2053", "-3", "-12", "-1024", "-2048", "-262144", "-2147483648" })
                 Require(MediaBindings.Decode(bad) == null, "invalid media binding " + bad);
+            chords.Add(Hotkeys.Chord.Parse("dialog","X1"));
+            Require(MediaBindings.Encode(chords) == "", "reject duplicate receiver binding");
+            foreach (int mask in new[] { 3, 12, 1024, 2048, 262144, -1 })
+            {
+                chords[chords.Count - 1] = new Hotkeys.Chord { Action = "dialog", Pad = mask };
+                Require(MediaBindings.Encode(chords) == "", "reject invalid outgoing pad mask " + mask);
+            }
+        }
+
+        private static void CheckGameBindings()
+        {
+            string exe = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GuoGuo.Keys.exe");
+            int version = System.Reflection.AssemblyName.GetAssemblyName(exe).Version.Major;
+            Require(version == MediaBindings.FullVersion && version == MediaBindings.Names.Length,
+                "receiver supports all game actions");
+            using (var defaults = new Hotkeys(action => { }))
+            {
+                Require(defaults.GameBindings == "192,5,-4352,704:48,-16640:56:53,-260:54,-264:187,-257:" +
+                    "57,6,-33024:333,-8448:189,-258:891,-48", "default receiver bindings");
+                Require(MediaBindings.ForVersion(defaults.GameBindings, 8) == "192,704:48:56:53:54:187:57:333",
+                    "keyboard-only receiver fallback");
+                var decoded = MediaBindings.Decode(defaults.GameBindings);
+                Require(decoded.Exists(c => c.Action == "dialog" && c.Key == 189) &&
+                    decoded.Exists(c => c.Action == "stop" && c.Key == 123) &&
+                    decoded.TrueForAll(c => Hotkeys.Delegated(c, version)), "all default shortcuts delegated");
+                Require(decoded.TrueForAll(c => Hotkeys.Delegated(c, 8) ==
+                    (c.Key > 6 && c.Action != "dialog" && c.Action != "stop")), "legacy devices stay local");
+            }
+
+            var bindings = new List<Hotkeys.Chord>();
+            for (int i = 0; i < 8; i++)
+                bindings.Add(Hotkeys.Chord.Parse(MediaBindings.Names[i], "Ctrl+Alt+Shift+F" + (13 + i)));
+            var dialog = Hotkeys.Chord.Parse("dialog", "Ctrl+Alt+Shift+F21");
+            var stop = Hotkeys.Chord.Parse("stop", "Ctrl+Shift+F12");
+            bindings.Add(dialog);
+            bindings.Add(stop);
+            bindings.Add(Hotkeys.Chord.Parse("back", "X1"));
+            bindings.Add(Hotkeys.Chord.Parse("toggle", "Pad:LB+A"));
+            var local = Hotkeys.LocalBindings(bindings, true, true, 0);
+            var standalone = Hotkeys.LocalBindings(bindings, false, true, 0);
+            var legacy = Hotkeys.LocalBindings(bindings, true, true, 3);
+            var delegated = Hotkeys.LocalBindings(bindings, true, true, version);
+            Require(local.Count == 10 && standalone.Count == 2 && standalone.Contains(dialog) &&
+                standalone.Contains(stop), "keyboard shortcuts with and without a player");
+            Require(legacy.Count == 7 && !legacy.Contains(bindings[2]) && legacy.Contains(bindings[3]),
+                "only delegate shortcuts understood by older receivers");
+            Require(delegated.Count == 0 && Hotkeys.LocalBindings(bindings, false, true, version).Count == 0 &&
+                MediaBindings.Decode(MediaBindings.Encode(bindings)).Count == bindings.Count,
+                "no local duplicate with all shortcuts delegated");
+            var disabled = Hotkeys.LocalBindings(bindings, false, false, 0);
+            Require(disabled.Count == 1 && disabled[0] == stop && !Hotkeys.Available("dialog", true, false) &&
+                Hotkeys.Available("dialog", false, true) && !Hotkeys.Available("toggle", false, true),
+                "independent player, dialogue and emergency gates");
+            IntPtr target = new IntPtr(42);
+            var received = new List<string>();
+            using (var media = new GameMediaKeys(() => target, received.Add))
+            {
+                media.Sync(target, local);
+                Require(!media.Owns(stop), "never register reserved F12");
+                foreach (var chord in local)
+                {
+                    int before = received.Count;
+                    if (media.Owns(chord))
+                        SendMessage(media.Handle, 0x0312, (IntPtr)chord.Identity, new IntPtr((chord.Key << 16) | 7));
+                    else media.Poll(chord);
+                    Require(received.Count == before + 1 && received[before] == chord.Action, "dispatch " + chord.Action);
+                }
+                media.Sync(target, standalone);
+                media.Poll(bindings[3]);
+                media.Poll(dialog);
+                Require(!media.Owns(bindings[3]) && received.Count == 11 && received[10] == "dialog",
+                    "release player keys without changing foreground game");
+                media.Sync(target, legacy);
+                media.Poll(bindings[2]);
+                media.Poll(bindings[3]);
+                Require(received.Count == 12 && received[11] == "back", "no duplicate local action with older receiver");
+                target = IntPtr.Zero;
+                media.Poll(dialog);
+                Require(received.Count == 12 && !media.Owns(dialog), "release on focus loss");
+            }
         }
 
         private static void CheckRawKeys()
         {
             var keys = new RawMediaKeys();
+            int minus = Hotkeys.Chord.Parse("dialog", "-").Identity;
+            keys.Bind(minus);
+            Require(keys.Edge(0x0C, 0, 229) == minus && keys.Edge(0x0C, 0, 189) == 0,
+                "top-row minus under IME triggers dialogue once");
+            keys.Edge(0x0C, 1, 189);
+            Require(keys.Edge(0x4A, 0, 109) == 0 && keys.Edge(0x0C, 2, 229) == 0,
+                "keypad and extended keys stay separate from minus");
+            keys.Bind(187);
+            Require(keys.Edge(0x0C, 0, 187) == 187, "explicit keyboard layout binding wins");
+            keys.Reset();
             int plain = Hotkeys.Chord.Parse("toggle", "~").Identity;
             int shifted = Hotkeys.Chord.Parse("toggle", "Shift+~").Identity;
             keys.Bind(plain);
@@ -131,6 +242,14 @@ namespace GuoGuo
             keys.Edge(0x40, 1, combo.Key);
             keys.Edge(0x1d, 3, 17);
             Require(keys.Edge(0x40, 0, combo.Key) == 0, "released right Ctrl");
+            keys.Reset();
+            var stop = Hotkeys.Chord.Parse("stop", "Ctrl+Shift+F12");
+            keys.Bind(stop.Identity, true);
+            keys.Edge(0x1d, 0, 17);
+            keys.Edge(0x2a, 0, 16);
+            keys.Edge(0x38, 0, 18);
+            Require(keys.Edge(0x58, 0, stop.Key) == stop.Identity && keys.Edge(0x58, 0, stop.Key) == 0,
+                "emergency raw shortcut with extra modifier and no repeats");
         }
 
         private static void CheckPresses()
@@ -166,6 +285,7 @@ namespace GuoGuo
             {
                 key, Hotkeys.Chord.Parse("toggle", "X1"), Hotkeys.Chord.Parse("dialog", "-"), chat
             };
+            var local = Hotkeys.LocalBindings(bindings, true, false, 0);
             IntPtr target = new IntPtr(42);
             int count = 0, fallback = 0, chats = 0;
             using (var a = new GameMediaKeys(() => target, action => {
@@ -173,7 +293,7 @@ namespace GuoGuo
             }))
             using (var b = new GameMediaKeys(() => target, action => fallback++))
             {
-                a.Sync(target, bindings);
+                a.Sync(target, local);
                 Require(!a.Owns(bindings[1]) && !a.Owns(bindings[2]), "only playback keys registered");
                 if (a.Owns(chat))
                     SendMessage(a.Handle, 0x0312, (IntPtr)chat.Identity, new IntPtr((chat.Key << 16) | 7));
@@ -186,7 +306,7 @@ namespace GuoGuo
                     Require(count == 1, "occupied key fallback");
                     return;
                 }
-                b.Sync(target, bindings);
+                b.Sync(target, local);
                 Require(!b.Owns(key), "collision fallback");
                 if (key.KeyEdge(true, 7)) b.Poll(key);
                 if (key.KeyEdge(true, 7)) b.Poll(key);
@@ -199,9 +319,9 @@ namespace GuoGuo
                 Require(count == 1 && !a.Owns(key), "stale shortcut after focus change");
                 b.Poll(key);
                 Require(fallback == 1, "stale poll after focus change");
-                b.Sync(target, bindings);
+                b.Sync(target, local);
                 target = new IntPtr(43);
-                b.Sync(target, bindings);
+                b.Sync(target, local);
                 Require(b.Owns(key), "registration released");
             }
         }

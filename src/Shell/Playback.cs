@@ -178,6 +178,7 @@ namespace GuoGuo
             if (closing) return;
             if (action == "stop")
             {
+                if (gameKeys != null) gameKeys.CancelDialog();
                 dialog.Enabled = false;
                 if (player != null) player.Command("pause");
                 previewUntil = DateTime.MinValue;
@@ -191,6 +192,7 @@ namespace GuoGuo
                 || (!P.global && (player == null || !player.ContainsFocus)))) return;
             if (action == "dialog")
             {
+                if (RemoteDialog) return;
                 if (!P.dialog) { Notice("请先在跑图辅助中允许自动对话"); return; }
                 if (inGame)
                 {

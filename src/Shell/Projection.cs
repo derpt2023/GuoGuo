@@ -58,7 +58,7 @@ namespace GuoGuo
             TraceStatus(vision);
             Send(new { type="live", game=running, seconds=current==null?0:current.seconds,
                 vision=game.IsEmpty ? "等待游戏切到前台 · " + vision : vision,
-                talk="自动对话 · " + dialog.Status,
+                talk="自动对话 · " + DialogStatus,
                 caption=(P.ocr ? reader.Status : "画面识别已关闭") + " · " + (subtitle == "" ? "等待字幕" : subtitle) });
         }
 
@@ -74,7 +74,8 @@ namespace GuoGuo
             bool chatting = comments.Busy && (P.danmaku || demo);
             int ms = chatting ? 33 : 95;
             if (anim.Interval != ms) anim.Interval = ms;
-            if (bounds.IsEmpty || ((!navigator.Active || (!P.direction && !P.radar)) && !chatting && !demo && !toast && !dialog.Enabled))
+            bool talking = DialogRunning;
+            if (bounds.IsEmpty || ((!navigator.Active || (!P.direction && !P.radar)) && !chatting && !demo && !toast && !talking))
             {
                 if (overlay.Visible) overlay.Clear();
                 if (!demo && bounds.IsEmpty) chat.Clear();
@@ -88,7 +89,7 @@ namespace GuoGuo
             // Most of the time only the compass needs a surface. Avoid updating a
             // full-screen bitmap every frame while playing on a high-DPI display.
             var area = screen;
-            if (!demo && !toast && !dialog.Enabled && !chatting && !P.radar)
+            if (!demo && !toast && !talking && !chatting && !P.radar)
                 area = Rectangle.Intersect(screen, Rectangle.Inflate(map, 52, 52));
             var target = area;
             target.Offset(bounds.Location);
@@ -117,12 +118,12 @@ namespace GuoGuo
                                 g.DrawEllipse(pen, map);
                         }
                     }
-                    if (toast || dialog.Enabled)
+                    if (toast || talking)
                     {
                         using (var font = new Font("Microsoft YaHei UI", 16, FontStyle.Bold, GraphicsUnit.Pixel))
                         using (var bg = new SolidBrush(Color.FromArgb(210, 20, 52, 58)))
                         {
-                            string title = toast ? banner : "自动对话 · " + dialog.Status;
+                            string title = toast ? banner : "自动对话 · " + DialogStatus;
                             int w = (int)g.MeasureString(title,font).Width + 32;
                             var box = new Rectangle((bounds.Width - w)/2, 30, w, 41);
                             g.FillRectangle(bg, box);

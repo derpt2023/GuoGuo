@@ -78,6 +78,14 @@ namespace GuoGuo
                 (info.Caret != game || info.Focus != game || (info.Flags & CaretBlinking) != 0);
         }
 
+        internal static IntPtr HotkeyTarget()
+        {
+            Rectangle bounds;
+            bool rail;
+            IntPtr game = ForegroundGame(out bounds, out rail);
+            return game != IntPtr.Zero && !EditingInGame(game) ? game : IntPtr.Zero;
+        }
+
         public static Rectangle ForegroundBounds()
         {
             Rectangle bounds;

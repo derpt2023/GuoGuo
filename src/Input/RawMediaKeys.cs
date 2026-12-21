@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace GuoGuo
 {
     // Keyboard input only. Never translate keystrokes to text. Keep down-state
-    // only for modifiers and keys assigned to playback.
+    // only for modifiers and assigned shortcut keys.
     internal sealed class RawMediaKeys
     {
         [StructLayout(LayoutKind.Sequential)]
@@ -42,6 +42,7 @@ namespace GuoGuo
         private static readonly uint HeaderSize = (uint)Marshal.SizeOf(typeof(Header));
         private static readonly uint PacketSize = (uint)Marshal.SizeOf(typeof(Packet));
         private readonly HashSet<int> bindings = new HashSet<int>();
+        private readonly List<int> emergency = new List<int>();
         private readonly HashSet<int> keys = new HashSet<int>();
         private readonly HashSet<int> held = new HashSet<int>();
         private int sides;
@@ -54,15 +55,17 @@ namespace GuoGuo
             return RegisterRawInputDevices(ref device, 1, (uint)Marshal.SizeOf(typeof(Device)));
         }
 
-        internal void Bind(int identity)
+        internal void Bind(int identity, bool stop = false)
         {
             bindings.Add(identity);
+            if (stop) emergency.Add(identity);
             keys.Add(identity & 255);
         }
 
         internal void Reset()
         {
             bindings.Clear();
+            emergency.Clear();
             keys.Clear();
             held.Clear();
             sides = 0;
@@ -117,11 +120,17 @@ namespace GuoGuo
             // Esc's lower neighbour on standard PC keyboards. The IME/layout
             // can change the virtual key but the physical scan code survives.
             if (scan == 0x29 && !extended && keys.Contains(192)) key = 192;
+            // Top-row minus can arrive as VK_PROCESSKEY. Prefer a separately
+            // bound layout key if this physical position has another meaning.
+            if (scan == 0x0C && !extended && !keys.Contains(key) && keys.Contains(189)) key = 189;
             if (!keys.Contains(key)) return 0;
             if (up) { held.Remove(key); return 0; }
             if (!held.Add(key)) return 0;
             int modifiers = (sides & 15) | (sides >> 4);
             int identity = key | (modifiers << 8);
+            // Match Chord.KeyEdge even if another modifier is held during stop.
+            foreach (int stop in emergency)
+                if ((stop & 255) == key && (identity & stop) == stop) return stop;
             return bindings.Contains(identity) ? identity : 0;
         }
     }

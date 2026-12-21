@@ -356,9 +356,12 @@ function keys() {
     block(
       '游戏内快捷键',
       row(
-        '管理员模式游戏',
-        data.gameKeys ? '独立热键组件正在运行。退出锅锅或更改播放、沉浸、小窗弹幕键时会自动关闭。' :
-          '原神以管理员身份运行时，可让独立组件接收播放、沉浸和小窗弹幕键。需在 Windows 中确认，仅本次运行有效。',
+        '游戏热键兼容组件',
+        data.gameKeys
+          ? data.gameDialog
+            ? '组件已接管全部游戏内快捷键。更改快捷键绑定后，请重新启用组件。'
+            : '旧版组件仅接收部分播放器按键。请使用随锅锅提供的 GuoGuo.Keys.exe。'
+          : '若游戏中快捷键或自动对话失效，可仅授权 GuoGuo.Keys.exe。组件接收全部游戏内快捷键。自动对话会点击继续，另开「自动选择普通选项」后才会按 F。',
         btn('gameKeys', data.gameKeys ? '关闭组件' : '启用游戏热键', '', data.gameKeys ? 'ghost' : 'primary')
       )
     ) +

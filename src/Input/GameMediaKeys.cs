@@ -6,7 +6,7 @@ using System.Windows.Forms;
 namespace GuoGuo
 {
     // A single message-only window handles the physical keyboard and system
-    // hotkeys. Registration lasts only while the game and player are active.
+    // hotkeys. Each caller supplies the keyboard actions it currently owns.
     internal sealed class GameMediaKeys : NativeWindow, IDisposable
     {
         private const int Hotkey = 0x0312, Input = 0xff;
@@ -19,6 +19,7 @@ namespace GuoGuo
         private readonly Presses presses = new Presses();
         private bool listening;
         private IntPtr active;
+        private List<Hotkeys.Chord> activeBindings;
         internal static Action<string> Trace { get; set; }
 
         [DllImport("user32.dll")]
@@ -48,17 +49,18 @@ namespace GuoGuo
 
         internal void Sync(IntPtr game, List<Hotkeys.Chord> bindings)
         {
-            if (active == game) return;
+            if (active == game && (game == IntPtr.Zero || activeBindings == bindings)) return;
             Release();
             if (game == IntPtr.Zero) return;
             active = game;
+            activeBindings = bindings;
             int count = 0;
             foreach (var chord in bindings)
             {
-                if (!MediaBindings.Handles(chord.Action) || chord.Key <= 6) continue;
+                if (chord.Key <= 6) continue;
                 int id = chord.Identity;
                 actions[id] = chord.Action;
-                raw.Bind(id);
+                raw.Bind(id, chord.Action == "stop");
                 count++;
                 if (chord.Key == (int)Keys.F12) continue; // Reserved for debuggers.
                 if (RegisterHotKey(Handle, id, NoRepeat | NativeModifiers(chord.Modifiers), chord.Key))
@@ -74,6 +76,7 @@ namespace GuoGuo
         {
             if (active == IntPtr.Zero) return;
             active = IntPtr.Zero;
+            activeBindings = null;
             if (listening) RawMediaKeys.Register(IntPtr.Zero);
             listening = false;
             raw.Reset();

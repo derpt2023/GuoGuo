@@ -42,8 +42,8 @@ Copy-Item "$wv\NOTICE.txt" "$out\NOTICE-WebView2.txt"
 Copy-Item 'docs\QuickStart.txt' "$out\QuickStart.txt"
 Copy-Item 'src\UI\*' "$out\UI" -Recurse -Force
 $platform = if ($Arch -eq 'arm64') { 'anycpu' } else { $Arch }
-$keySources = 'GameWindow','Hotkeys','GameMediaKeys','RawMediaKeys','MediaBindings' | ForEach-Object { "src\Input\$_.cs" }
-& "$fx\csc.exe" /nologo /optimize+ /utf8output /codepage:65001 "/platform:$platform" /target:winexe "/out:$out\GuoGuo.Keys.exe" /win32icon:src\UI\guoguo.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll tools\PlaybackKeys.cs @keySources
+$keySources = 'GameWindow','Hotkeys','GameMediaKeys','RawMediaKeys','MediaBindings','AutoDialog','DialogReader','DialogCadence','DialogInput' | ForEach-Object { "src\Input\$_.cs" }
+& "$fx\csc.exe" /nologo /optimize+ /utf8output /codepage:65001 "/platform:$platform" /target:winexe "/out:$out\GuoGuo.Keys.exe" /win32manifest:src\app.manifest /win32icon:src\UI\guoguo.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll tools\PlaybackKeys.cs @keySources
 if ($LASTEXITCODE) { throw 'Game playback helper build failed' }
 $options = @('/nologo','/optimize+','/utf8output','/codepage:65001',"/platform:$platform",'/warn:4')
 if ($Arch -eq 'arm64') { $options += '/define:GG_ARM64' }

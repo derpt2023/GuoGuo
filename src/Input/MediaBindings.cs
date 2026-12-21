@@ -5,13 +5,23 @@ using System.Windows.Forms;
 
 namespace GuoGuo
 {
-    // Shared by the launcher and the optional elevated keyboard receiver.
+    // Shared by the launcher and the optional elevated game receiver.
     // A colon separates actions; a comma separates chords for one action.
-    // Append actions only: old receivers understand the first one or two.
+    // Append actions only: each receiver supports a prefix of this list.
     internal static class MediaBindings
     {
-        static readonly string[] Names = { "toggle", "immersive", "chatToggle" };
+        internal static readonly string[] Names = {
+            "toggle", "immersive", "chatToggle", "back", "forward", "speed", "visibility", "mute",
+            "dialog", "stop"
+        };
+        internal const int FullVersion = 10;
         const int MaxGroup = 512;
+
+        internal static string EventName(string action)
+        {
+            // The existing "stop" event shuts down the receiver itself.
+            return action == "stop" ? "emergency" : action;
+        }
 
         internal static bool Handles(string action, int version = Int32.MaxValue)
         {
@@ -19,19 +29,41 @@ namespace GuoGuo
             return group >= 0 && group < version;
         }
 
-        internal static string Encode(List<Hotkeys.Chord> bindings)
+        private static bool Valid(Hotkeys.Chord chord)
         {
-            var groups = new string[Names.Length];
-            for (int i=0; i<groups.Length; i++)
-                groups[i] = String.Join(",", bindings.FindAll(c => c.Action == Names[i] && c.Key > 6)
-                    .ConvertAll(c => c.Identity.ToString(CultureInfo.InvariantCulture)));
+            if (chord.Pad != 0)
+            {
+                // XInput buttons (bits 10 and 11 reserved) plus LT and RT.
+                const int buttons = 0x3f3ff;
+                return chord.Key == 0 && chord.Modifiers == 0 && (chord.Pad & ~buttons) == 0 &&
+                    (chord.Pad & 3) != 3 && (chord.Pad & 12) != 12;
+            }
+            if (chord.Key < 5 || chord.Key > 254 || (chord.Modifiers & ~7) != 0) return false;
+            var parsed = Hotkeys.Chord.Parse(chord.Action, ((Keys)chord.Key).ToString());
+            return parsed != null && parsed.Key == chord.Key;
+        }
+
+        internal static string Encode(List<Hotkeys.Chord> bindings, int version = FullVersion)
+        {
+            var groups = new string[Math.Min(Names.Length, Math.Max(1, version))];
+            var seen = new HashSet<int>();
+            foreach (var chord in bindings)
+            {
+                if (chord == null || !Valid(chord) || !seen.Add(chord.Identity)) return "";
+                int group = Array.IndexOf(Names, chord.Action);
+                if (group < 0) return "";
+                if (group >= groups.Length || (version < FullVersion && chord.Key <= 6)) continue;
+                if (groups[group] != null) groups[group] += ",";
+                groups[group] += chord.Identity.ToString(CultureInfo.InvariantCulture);
+                if (groups[group].Length > MaxGroup) return "";
+            }
             return String.Join(":", groups).TrimEnd(':');
         }
 
         internal static string ForVersion(string text, int version)
         {
-            string[] groups = text.Split(':');
-            return String.Join(":", groups, 0, Math.Min(groups.Length, Math.Max(1,version))).TrimEnd(':');
+            var bindings = Decode(text);
+            return bindings == null ? "" : Encode(bindings, version);
         }
 
         internal static List<Hotkeys.Chord> Decode(string text)
@@ -48,13 +80,12 @@ namespace GuoGuo
                 foreach (string part in groups[group].Split(','))
                 {
                     int id;
-                    if (!Int32.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out id) ||
-                        id < 0 || id > 0x7ff || !seen.Add(id)) return null;
-                    int key = id & 255;
-                    if (key <= 6) return null;
-                    var chord = Hotkeys.Chord.Parse(Names[group], ((Keys)key).ToString());
-                    if (chord == null || chord.Key != key) return null;
-                    chord.Modifiers = id >> 8;
+                    if (!Int32.TryParse(part, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out id) ||
+                        id == Int32.MinValue || part != id.ToString(CultureInfo.InvariantCulture) || !seen.Add(id)) return null;
+                    var chord = new Hotkeys.Chord { Action = Names[group] };
+                    if (id < 0) chord.Pad = -id;
+                    else { chord.Key = id & 255; chord.Modifiers = id >> 8; }
+                    if (!Valid(chord)) return null;
                     bindings.Add(chord);
                 }
             }

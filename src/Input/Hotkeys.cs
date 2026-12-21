@@ -12,17 +12,24 @@ namespace GuoGuo
         private readonly Timer timer = new Timer { Interval = 25 };
         private readonly Action<string> callback;
         private readonly Func<bool> hasPlayer;
+        private readonly bool gameOnly;
         private readonly GameMediaKeys media;
         private readonly Controllers controllers = new Controllers();
         private List<Chord> chords = new List<Chord>();
-        private bool hasPad, hasMedia, prime;
+        private List<Chord> playerKeys, standaloneKeys;
+        private bool hasPad, allowDialog, prime;
         private int receiverVersion;
         internal int ReceiverVersion
         {
             get { return receiverVersion; }
-            set { if (value > 0) media.Release(); receiverVersion = value; }
+            set
+            {
+                if (receiverVersion == value) return;
+                receiverVersion = value;
+                RefreshGameKeys();
+            }
         }
-        internal string PlaybackBindings { get { return MediaBindings.Encode(chords); } }
+        internal string GameBindings { get { return MediaBindings.Encode(chords); } }
 
         public static Dictionary<string, string> Defaults
         {
@@ -46,13 +53,20 @@ namespace GuoGuo
 
         public Hotkeys(Action<string> callback) : this(callback, () => true) { }
 
-        public Hotkeys(Action<string> callback, Func<bool> hasPlayer)
+        public Hotkeys(Action<string> callback, Func<bool> hasPlayer, List<Chord> receiverBindings = null)
         {
             if (callback == null) throw new ArgumentNullException("callback");
             if (hasPlayer == null) throw new ArgumentNullException("hasPlayer");
             this.callback = callback;
             this.hasPlayer = hasPlayer;
             media = new GameMediaKeys(GameTarget, callback);
+            gameOnly = receiverBindings != null;
+            if (gameOnly)
+            {
+                // The component drives polling from its own session timer.
+                SetBindings(receiverBindings, false);
+                return;
+            }
             Configure(Defaults);
             timer.Tick += Poll;
             timer.Start();
@@ -71,30 +85,64 @@ namespace GuoGuo
             return Parse(bindings, out parsed);
         }
 
-        public void Configure(Dictionary<string, string> bindings)
+        public void Configure(Dictionary<string, string> bindings, bool dialog = false)
         {
             List<Chord> parsed;
             string error = Parse(bindings, out parsed);
             if (error != null) throw new ArgumentException(error, "bindings");
-            media.Release();
-            chords = parsed;
-            hasPad = chords.Exists(c => c.Pad != 0);
-            hasMedia = chords.Exists(c => MediaBindings.Handles(c.Action) && c.Key != 0);
             // The same physical key can be pressed alone or with Shift (e.g.
             // while sprinting). Explicitly bound Shift+grave always wins.
-            if (chords.Exists(c => c.Action == "toggle" && c.Key == 192 && c.Modifiers == 0) &&
-                !chords.Exists(c => c.Key == 192 && c.Modifiers == 2))
-                chords.Add(Chord.Parse("toggle", "Shift+~"));
+            if (parsed.Exists(c => c.Action == "toggle" && c.Key == 192 && c.Modifiers == 0) &&
+                !parsed.Exists(c => c.Key == 192 && c.Modifiers == 2))
+                parsed.Add(Chord.Parse("toggle", "Shift+~"));
+            SetBindings(parsed, dialog);
+        }
+
+        private void SetBindings(List<Chord> parsed, bool dialog)
+        {
+            // Toggling immersive mode also saves preferences. Retain key-down
+            // state and pending cross-channel matches when bindings are unchanged.
+            bool same = allowDialog == dialog && chords.Count == parsed.Count;
+            for (int i = 0; same && i < parsed.Count; i++)
+                same = chords[i].Action == parsed[i].Action && chords[i].Identity == parsed[i].Identity;
+            if (same) return;
+            chords = parsed;
+            hasPad = chords.Exists(c => c.Pad != 0);
+            allowDialog = dialog;
+            RefreshGameKeys();
             prime = true;
+        }
+
+        private void RefreshGameKeys()
+        {
+            media.Release();
+            playerKeys = LocalBindings(chords, true, allowDialog, ReceiverVersion);
+            standaloneKeys = LocalBindings(chords, false, allowDialog, ReceiverVersion);
+        }
+
+        internal static bool Available(string action, bool player, bool dialog)
+        {
+            if (action == "stop") return true;
+            if (action == "dialog") return dialog;
+            return player;
+        }
+
+        // Older receivers only accept the keyboard part of their action prefix.
+        internal static bool Delegated(Chord chord, int receiver)
+        {
+            return receiver >= MediaBindings.FullVersion ||
+                (chord.Key > 6 && MediaBindings.Handles(chord.Action, receiver));
+        }
+
+        internal static List<Chord> LocalBindings(List<Chord> bindings, bool player, bool dialog, int receiver)
+        {
+            return bindings.FindAll(c => c.Key > 6 && Available(c.Action, player, dialog) && !Delegated(c, receiver));
         }
 
         private IntPtr GameTarget()
         {
-            if (ReceiverVersion > 0 || !hasMedia || !hasPlayer()) return IntPtr.Zero;
-            System.Drawing.Rectangle bounds;
-            bool starRail;
-            IntPtr game = GameWindow.ForegroundGame(out bounds, out starRail);
-            return game != IntPtr.Zero && !GameWindow.EditingInGame(game) ? game : IntPtr.Zero;
+            return gameOnly || ReceiverVersion >= MediaBindings.FullVersion || hasPlayer() || allowDialog
+                ? GameWindow.HotkeyTarget() : IntPtr.Zero;
         }
 
         private static string Parse(Dictionary<string, string> bindings, out List<Chord> parsed)
@@ -133,10 +181,18 @@ namespace GuoGuo
             return (GetAsyncKeyState(key) & 0x8000) != 0;
         }
 
+        internal void PollGame(bool dialog)
+        {
+            if (dialog != allowDialog) SetBindings(chords, dialog);
+            Poll(null, EventArgs.Empty);
+        }
+
         private void Poll(object sender, EventArgs args)
         {
             IntPtr game = GameTarget();
-            media.Sync(game, chords);
+            bool player = hasPlayer();
+            media.Sync(game, player ? playerKeys : standaloneKeys);
+            if (gameOnly && game == IntPtr.Zero) { prime = true; return; }
             int modifiers = (IsDown(17) ? 1 : 0) | (IsDown(16) ? 2 : 0) |
                             (IsDown(18) ? 4 : 0) | (IsDown(91) || IsDown(92) ? 8 : 0);
             if (hasPad) controllers.Update();
@@ -151,12 +207,12 @@ namespace GuoGuo
             bool armed = !prime;
             prime = false;
             if (!armed || pending == null) return;
-            if (MediaBindings.Handles(pending.Action, ReceiverVersion) && pending.Key > 6 &&
-                !GameWindow.ForegroundBounds().IsEmpty) return;
-            bool mediaKey = game != IntPtr.Zero && MediaBindings.Handles(pending.Action);
-            if (mediaKey && pending.Key > 6)
+            // Track edges while delegated, so a held key cannot fire on return.
+            if (game != IntPtr.Zero && (Delegated(pending, ReceiverVersion) ||
+                !Available(pending.Action, player, allowDialog))) return;
+            if (game != IntPtr.Zero && pending.Key > 6)
                 media.Poll(pending);
-            else if (pending.Action == "stop" || mediaKey || !GameWindow.HasTextCaret())
+            else if (pending.Action == "stop" || game != IntPtr.Zero || !GameWindow.HasTextCaret())
                 callback(pending.Action);
         }
 

@@ -125,7 +125,8 @@ namespace GuoGuo
         {
             Send(new { type="state", prefs=P, items=Data.items, root=store.Root, clear=clear, hasAvatar=Data.avatar!=null, gamePath=Data.gamePath, mapPath=atlasPath,
                 maps = MapState(), update=UpdateStateInfo(),
-                gameKeys=gameKeys != null && gameKeys.Ready, playing=current == null ? "" : current.source });
+                gameKeys=gameKeys != null && gameKeys.Ready, gameDialog=RemoteDialog,
+                playing=current == null ? "" : current.source });
         }
 
         void Notice(string text)
@@ -144,8 +145,9 @@ namespace GuoGuo
 
         void Configure()
         {
-            if (hotkeys != null) hotkeys.Configure(P.keys);
-            if (gameKeys != null && gameKeys.Bindings != hotkeys.PlaybackBindings) StopGameKeys();
+            if (hotkeys != null) hotkeys.Configure(P.keys, P.dialog);
+            if (gameKeys != null && gameKeys.Bindings != hotkeys.GameBindings) StopGameKeys();
+            if (gameKeys != null) gameKeys.ConfigureDialog(P.dialog, P.selectOptions);
             if (!P.dialog && dialog.Enabled) dialog.Enabled = false;
             dialog.SelectOptions = P.selectOptions;
             if (!P.danmaku) chat.Clear();
