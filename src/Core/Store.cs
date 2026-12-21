@@ -82,6 +82,24 @@ namespace GuoGuo
             return entry;
         }
 
+        public void UpdatePlayback(Entry entry, string source, string title, double seconds)
+        {
+            if (entry.source != source)
+            {
+                // A part opened separately may already be bookmarked.
+                Entry other = Find(source);
+                if (other != null)
+                {
+                    entry.favorite |= other.favorite;
+                    items.Remove(other);
+                }
+                entry.source = entry.title = source;
+            }
+            if (!String.IsNullOrWhiteSpace(title) && title != "about:blank")
+                entry.title = title.Substring(0, Math.Min(180, title.Length));
+            entry.seconds = seconds;
+        }
+
         public void Validate()
         {
             if (prefs == null || items == null || items.Any(x => x == null || String.IsNullOrWhiteSpace(x.source)))

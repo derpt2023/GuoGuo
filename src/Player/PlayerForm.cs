@@ -19,6 +19,7 @@ namespace GuoGuo
         SubtitleTrack track;
         string previous = "";
         Uri target;
+        string pageAddress, pageSource;
         double resume;
         double[] viewport;
         bool editing, ready, problem, playing, projection;
@@ -29,6 +30,7 @@ namespace GuoGuo
         public event Action Resumed, ProjectionReset;
         public event Action<Bitmap> AuthorAvatar;
         public double Seconds { get; private set; }
+        public bool HasProgress { get; private set; }
         public string Source { get; private set; }
         public string VideoTitle { get; private set; }
         public bool IsEditing { get { return ContainsFocus && editing; } }
@@ -106,7 +108,13 @@ namespace GuoGuo
                     previous = "";
                 };
                 // SourceChanged also covers history.pushState navigation without a page reload.
-                core.SourceChanged += (s,e) => ChangeAuthorPage(core.Source);
+                core.SourceChanged += (s,e) =>
+                {
+                    pageAddress = core.Source;
+                    pageSource = target.IsFile ? Source : BiliPage.HistoryLink(pageAddress);
+                    if (pageSource == null && pageAddress == target.AbsoluteUri) pageSource = target.AbsoluteUri;
+                    ChangeAuthorPage(pageAddress);
+                };
                 core.NavigationCompleted += (s,e) =>
                 {
                     // Direct media navigations can be handed to the internal player as ConnectionAborted.
@@ -135,6 +143,7 @@ namespace GuoGuo
             public string caption { get; set; }
             public string text { get; set; }
             public bool enabled { get; set; }
+            public bool mediaReady { get; set; }
             public double seconds { get; set; }
             public double duration { get; set; }
             public double speed { get; set; }
@@ -187,6 +196,7 @@ namespace GuoGuo
                         Danmaku(data.text);
                     break;
                 case "progress":
+                    if (!ready || e.Source != pageAddress) return;
                     if (data.error != 0 && !problem)
                     {
                         problem = true;
@@ -194,9 +204,17 @@ namespace GuoGuo
                     }
                     editing = data.editing;
                     viewport = data.viewport;
-                    if (data.seconds >= 0 && data.seconds < 1e9) Seconds = data.seconds;
-                    if (!target.IsFile && !String.IsNullOrWhiteSpace(data.title)) VideoTitle = data.title;
-                    if (viewport != null) resume = 0;
+                    // Keep the last complete observation during navigation and buffering.
+                    // In particular, zero is a valid position only on a loaded video.
+                    if (data.mediaReady && data.error == 0 && pageSource != null &&
+                        data.seconds >= 0 && data.seconds < 1e9)
+                    {
+                        Source = pageSource;
+                        Seconds = data.seconds;
+                        if (!target.IsFile) VideoTitle = data.title;
+                        HasProgress = true;
+                        resume = 0;
+                    }
                     bool resumed = !playing && data.playing;
                     playing = data.playing;
                     if (resumed && Resumed != null) Resumed();

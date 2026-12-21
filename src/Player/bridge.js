@@ -11,6 +11,7 @@
   const local = location.protocol === 'file:';
   let mode = 'focus',
     resume = 0,
+    configured = false,
     started = false,
     video = null,
     fitted = null;
@@ -142,7 +143,9 @@
   let preferences, pending, preferenceTimer, mediaAddress;
   function currentPart() {
     const query = new URLSearchParams(location.search);
-    return location.pathname + ':' + (query.get('p') || '1') + ':' + (query.get('cid') || '');
+    const page = query.get('p'), cid = query.get('cid');
+    const part = /^[1-9]\d*$/.test(page) ? page : /^[1-9]\d*$/.test(cid) ? 'cid' + cid : '1';
+    return location.pathname.replace(/\/$/, '') + ':' + part;
   }
 
   function videoSwitch(box) {
@@ -402,17 +405,42 @@
     });
   }
 
+  // A same-document part switch can change the address before the old
+  // media element is replaced. Don't pair the old clock with the new URL.
+  let lastMedia;
+  document.addEventListener('loadedmetadata', (event) => {
+    if (event.target === video) lastMedia = null;
+  }, true);
+
+  function mediaReady() {
+    if (!started || !video?.isConnected || video.readyState < 2 || video.error ||
+        video.seeking || !Number.isFinite(video.currentTime)) return false;
+    if (!videoId()) return true;
+    const part = currentPart();
+    if (lastMedia && lastMedia.part !== part && lastMedia.video === video &&
+        video.currentSrc && lastMedia.src === video.currentSrc && lastMedia.duration === video.duration &&
+        video.currentTime > 0 && video.currentTime >= lastMedia.time) {
+      // The site may also update the URL *after* loading a new stream.
+      // Bound the wait so a reused media element cannot freeze history.
+      lastMedia.until ??= performance.now() + 1500;
+      if (performance.now() < lastMedia.until) return false;
+    }
+    lastMedia = { part, video, src: video.currentSrc, duration: video.duration, time: video.currentTime };
+    return true;
+  }
+
   function update() {
     if (!video?.isConnected || (!video.videoWidth && !video.error)) detect();
     if (preferences && mediaAddress !== currentPart())
       configurePlayback(preferences.danmaku, preferences.highest, preferences.subtitles);
-    if (!started && video?.readyState >= 1) {
+    if (configured && !started && video?.readyState >= 1) {
       started = true;
       if (!live && resume > 0 && resume < video.duration - 2) video.currentTime = resume;
       if (video.paused && !video.ended) play(true);
     }
     const info = {
       kind: 'progress',
+      mediaReady: mediaReady(),
       title: trim(document.title),
       seconds: video?.currentTime || 0,
       duration: !live && Number.isFinite(video?.duration) ? video.duration : 0,
@@ -424,7 +452,8 @@
       error: video?.error?.code || 0,
       caption: video ? activeText() : '',
     };
-    const status = JSON.stringify(info);
+    // A paused part may share the title and timestamp of the previous one.
+    const status = location.href + '\n' + JSON.stringify(info);
     if (status !== lastStatus) {
       send(info);
       lastStatus = status;
@@ -436,6 +465,7 @@
     if (typeof data.projection === 'boolean') projection = data.projection;
     if (data.mode) {
       mode = data.mode;
+      configured = true;
       if (data.resume > 0 && !started) resume = data.resume;
       detect();
     }
@@ -647,6 +677,11 @@
       chat.index = 0;
       chat.since = video.currentTime - .1;
       send({ kind: 'resetChat' });
+    }, true);
+  }
+  for (const type of ['pause', 'seeked', 'ended']) {
+    document.addEventListener(type, (event) => {
+      if (event.target === video) update();
     }, true);
   }
 

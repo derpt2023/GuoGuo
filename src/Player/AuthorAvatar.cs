@@ -18,12 +18,7 @@ namespace GuoGuo
 
         internal static bool IsMediaPage(string address)
         {
-            Uri uri;
-            if (!Uri.TryCreate(address, UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps ||
-                !uri.IsDefaultPort || uri.UserInfo.Length != 0) return false;
-            if (uri.Host == "live.bilibili.com") return Regex.IsMatch(uri.AbsolutePath, @"^/[0-9]+/?$");
-            return (uri.Host == "www.bilibili.com" || uri.Host == "bilibili.com") &&
-                Regex.IsMatch(uri.AbsolutePath, @"^/video/(?:BV[A-Za-z0-9]{10}|av[0-9]+)/?$");
+            return BiliPage.HistoryLink(address) != null;
         }
 
         internal static string FaceUrl(string key)

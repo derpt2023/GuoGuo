@@ -79,7 +79,7 @@ namespace GuoGuo
                     case "subtitles": Pick(true); break;
                     case "focus": FocusPlayer(); break;
                     case "command": Transport(value); break;
-                    case "open": case "remove": case "favorite": Item(action, Int32.Parse(value)); break;
+                    case "open": case "remove": case "favorite": Item(action, value); break;
                     case "clear":
                         if (!Confirm("清除未收藏的历史记录？正在播放的攻略会保留。")) break;
                         Data.items.RemoveAll(x => !x.favorite && current != x);
@@ -112,10 +112,11 @@ namespace GuoGuo
             catch (Exception e) { Notice("未能完成操作 · " + e.Message); }
         }
 
-        void Item(string action, int index)
+        void Item(string action, string source)
         {
-            if (index < 0 || index >= Data.items.Count) return;
-            Entry item = Data.items[index];
+            // A part change can merge or reorder rows while a click is in flight.
+            Entry item = Data.Find(source);
+            if (item == null) return;
             if (action == "open")
             {
                 if (current == item) FocusPlayer();

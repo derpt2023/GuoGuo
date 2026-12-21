@@ -138,7 +138,7 @@ namespace GuoGuo
 
         void Save()
         {
-            try { store.Save(); }
+            try { store.Save(); progressDirty = false; }
             catch (Exception e) { Notice("存储失败，请检查目录权限和空间。" + e.Message); }
         }
 

@@ -105,16 +105,17 @@ function clock(seconds) {
     two = (x) => ('0' + x).slice(-2);
   return (t >= 3600 ? Math.floor(t / 3600) + ':' : '') + two(Math.floor((t % 3600) / 60)) + ':' + two(t % 60);
 }
-function record(item, index, home = false) {
+function record(item, home = false) {
   const playing = item.source === data.playing;
   const type = /^https?:\/\//i.test(item.source) ? '在线' : '本地';
+  const part = type === '在线' && item.source.match(/[?&]p=(\d+)(?:[&#]|$)/);
   const time = playing ? '<span id="clock">' + clock(item.seconds) + '</span>' : clock(item.seconds);
   return `<div class="row"><div class="badge">${icon(playing ? 'video' : 'history', 23)}</div>
- <div class="grow"><button class="ell" title="${esc(item.source)}" data-act="open" data-value="${index}"><b${playing ? ' id="playing-title"' : ''}>${esc(item.title || item.source)}</b></button>
- <p>${home ? '' : type + ' · '}${playing ? '当前视频 · ' : esc(item.date) + ' · '}${time}</p></div>
- ${mini('favorite', item.favorite ? '取消收藏' : '收藏攻略', 'star', index, item.favorite ? 'star on' : 'star')}
- ${playing ? mini('command', '快退', 'back', 'back') + mini('command', '播放 / 暂停', 'autoPause', 'toggle') + mini('command', '快进', 'forward', 'forward') + btn('focus', '显示浮窗', 'eye') : btn('open', '继续播放', 'play', 'secondary', index)}
- ${home ? '' : mini('remove', '移除记录', 'close', index)}</div>`;
+ <div class="grow"><button class="ell" title="${esc(item.source)}" data-act="open" data-value="${esc(item.source)}"><b${playing ? ' id="playing-title"' : ''}>${esc(item.title || item.source)}</b></button>
+ <p>${home ? '' : type + ' · '}${part ? 'P' + part[1] + ' · ' : ''}${playing ? '当前视频 · ' : esc(item.date) + ' · '}${time}</p></div>
+ ${mini('favorite', item.favorite ? '取消收藏' : '收藏攻略', 'star', item.source, item.favorite ? 'star on' : 'star')}
+ ${playing ? mini('command', '快退', 'back', 'back') + mini('command', '播放 / 暂停', 'autoPause', 'toggle') + mini('command', '快进', 'forward', 'forward') + btn('focus', '显示浮窗', 'eye') : btn('open', '继续播放', 'play', 'secondary', item.source)}
+ ${home ? '' : mini('remove', '移除记录', 'close', item.source)}</div>`;
 }
 function home() {
   const hero = `<div class="hero"><div>
@@ -146,7 +147,7 @@ function home() {
     (last
       ? block(
           '最近播放',
-          record(last, 0, true),
+          record(last, true),
           btn('page', '攻略库 ' + icon('next', 14), '', 'text', 'library')
         )
       : block(
@@ -157,12 +158,12 @@ function home() {
   );
 }
 function library() {
-  const filtered = data.items.map((r, i) => ({ ...r, i })).filter((r) => tab === 'history' || r.favorite);
+  const filtered = data.items.filter((r) => tab === 'history' || r.favorite);
   return (
     tabs({ history: '播放历史', saved: '我的收藏' }, tab) +
     (filtered.length
       ? '<div class="card">' +
-        filtered.map((r) => record(r, r.i)).join('') +
+        filtered.map((r) => record(r)).join('') +
         '</div>' +
         (tab === 'history'
           ? '<div class="actions">' + btn('clear', '清除未收藏的记录', '', 'ghost') + '</div>'

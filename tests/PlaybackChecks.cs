@@ -23,7 +23,7 @@ namespace GuoGuo
             }
         }
 
-        static async Task Wait(Func<bool> predicate, int count, string operation)
+        internal static async Task Wait(Func<bool> predicate, int count, string operation)
         {
             for (int i=0;i<count;i++) { if(predicate()) return; await Task.Delay(100); }
             throw new TimeoutException(operation);
@@ -63,6 +63,7 @@ namespace GuoGuo
             CheckOpacity();
             await Wait(()=>app.Ready, 150,"launcher");
             bool remote = source.StartsWith("https://",StringComparison.Ordinal);
+            if (!remote) await app.CheckHistory(work);
             var ui = app.View.CoreWebView2;
             string profile = remote ? await CheckLogin(ui) : null;
             await ui.ExecuteScriptAsync("send('launch',"+ Store.Json.Serialize(source) +")");
@@ -166,6 +167,25 @@ namespace GuoGuo
             {
                 Console.WriteLine(await core.ExecuteScriptAsync("[location.hostname,document.title,document.querySelector('video')?.readyState,document.querySelector('video')?.paused,document.body?.innerText.slice(0,180)]"));
                 throw failure;
+            }
+            if (!remote)
+            {
+                var saved = new Store(work).Data.items.First();
+                await ui.ExecuteScriptAsync("go('library'); document.querySelector('.secondary[data-act=open]').click()");
+                await Wait(() => Application.OpenForms.OfType<PlayerForm>().Any(), 50, "resume button");
+                var reopened = Application.OpenForms.OfType<PlayerForm>().Single();
+                await Wait(() => reopened.HasProgress, 90, "local playback after resume");
+                if (reopened.Source != saved.source || Math.Abs(reopened.Seconds - saved.seconds) > 1)
+                    throw new Exception("Did not resume the local file at the saved position");
+                reopened.Command("pause");
+                reopened.Command("back");
+                await Wait(() => reopened.Seconds < saved.seconds - 3, 50, "seek before shutdown");
+                double final = reopened.Seconds;
+                app.Close();
+                var closed = new Store(work).Data.items.First();
+                if (closed.source != saved.source || Math.Abs(closed.seconds - final) > .01)
+                    throw new Exception("Lost final position on launcher shutdown");
+                Console.WriteLine("PASS local resume button and launcher shutdown");
             }
         }
     }

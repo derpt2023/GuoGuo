@@ -26,8 +26,10 @@ namespace GuoGuo
                 PlayerForm.IsMediaPage("https://live.bilibili.com/24393"), "public Bilibili players");
             foreach (var fake in new[] { "https://www.bilibili.com/", "https://space.bilibili.com/24393",
                 "https://live.bilibili.com.invalid/24393", "https://example.org@live.bilibili.com/24393",
-                "http://www.bilibili.com/video/av123/", "file:///C:/video/av123" })
+                "http://www.bilibili.com/video/av123/", "file:///C:/video/av123",
+                "https://www.bilibili.com:8080/video/av123/?p=4", "https://passport.bilibili.com/video/av123/" })
                 Expect(!PlayerForm.IsMediaPage(fake), "unrelated player origin " + fake);
+            CheckHistory();
             string face = new string('a', 40) + ".jpg";
             Expect(PlayerForm.FaceUrl(face) == "https://i0.hdslb.com/bfs/face/" + face + "@128w_128h_1c.jpg",
                 "bounded uploader CDN thumbnail");
@@ -67,6 +69,39 @@ namespace GuoGuo
                 catch (InvalidDataException) { continue; }
                 throw new Exception("Accepted invalid subtitle " + invalid);
             }
+        }
+
+        static void CheckHistory()
+        {
+            const string video = "https://www.bilibili.com/video/BV1CMHQzsEJV/";
+            string link = video + "?t=42&cid=222&p=4&start_progress=73000&spm_id_from=123#reply";
+            Expect(Launcher.Normalize(link) == video + "?p=4&t=42&start_progress=73000", "explicit launch time");
+            Expect(BiliPage.HistoryLink(link) == video + "?p=4", "save part without old cid or start time");
+            Expect(BiliPage.HistoryLink(video + "?cid=444") == video + "?cid=444", "cid only");
+            Expect(BiliPage.HistoryLink(video) == video, "first part");
+            Expect(BiliPage.HistoryLink("https://m.bilibili.com/video/av123?p=5") ==
+                "https://www.bilibili.com/video/av123/?p=5", "mobile link");
+            Expect(BiliPage.HistoryLink("https://live.bilibili.com/123/?from=abc") ==
+                "https://live.bilibili.com/123", "live room without tracking");
+            Expect(!BiliPage.DifferentGuide("https://b23.tv/example", link) &&
+                !BiliPage.DifferentGuide(video + "?p=2", link) &&
+                BiliPage.DifferentGuide(video, "https://www.bilibili.com/video/BV0000000000/") &&
+                BiliPage.DifferentGuide("https://live.bilibili.com/123", "https://live.bilibili.com/321"),
+                "distinguish part changes and short links from other guides");
+
+            var library = new Library();
+            library.Visit(video + "?p=4").favorite = true;
+            var entry = library.Visit(video + "?p=2");
+            library.UpdatePlayback(entry, entry.source, "P2", 98);
+            library.UpdatePlayback(entry, video + "?p=4", "P4", 0);
+            Expect(library.items.Count == 1 && library.items[0] == entry && entry.favorite &&
+                entry.title == "P4" && entry.seconds == 0, "merge bookmark and clear previous time");
+            library.UpdatePlayback(entry, entry.source, "P4", 21.25);
+            var saved = Store.ParseLibrary(Store.Json.Serialize(library)).items[0];
+            Expect(saved.source == video + "?p=4" && saved.seconds == 21.25 && saved.favorite,
+                "persist the current part and time together");
+            library.UpdatePlayback(entry, video, null, 0);
+            Expect(entry.source == video && entry.title == video && entry.favorite, "no stale title on return to P1");
         }
 
         // Exercise the embedded script in a throw-away, network-free WebView.

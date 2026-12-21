@@ -15,7 +15,7 @@ namespace GuoGuo
         readonly Cues cues = new Cues();
         DateTime lastSave, lastTrack;
         string subtitle = "";
-        bool faded;
+        bool faded, progressDirty;
         int generation;
         string Profile { get { return Path.Combine(store.Root, "Browser"); } }
 
@@ -56,15 +56,7 @@ namespace GuoGuo
                 || !(uri.Host == "b23.tv" || uri.Host == "bilibili.com" || uri.Host.EndsWith(".bilibili.com", StringComparison.OrdinalIgnoreCase)))
                 throw new ArgumentException("请粘贴 B 站视频或直播链接、BV 号，或选择本地视频。");
             var link = new UriBuilder(uri) { Scheme="https", Port=-1 };
-            Match id = Regex.Match(uri.AbsolutePath, @"^/video/(BV[0-9a-zA-Z]{10}|av\d+)/?$");
-            if (id.Success && (uri.Host=="www.bilibili.com" || uri.Host=="m.bilibili.com" || uri.Host=="bilibili.com"))
-            {
-                link.Host = "www.bilibili.com";
-                link.Path = "/video/" + id.Groups[1].Value + "/";
-                link.Query = String.Join("&", uri.Query.TrimStart('?').Split('&')
-                    .Where(part => Regex.IsMatch(part, @"^(p|t|start_progress|cid)=\d+(\.\d+)?$")));
-            }
-            return link.Uri.AbsoluteUri;
+            return BiliPage.VideoLink(link.Uri, true) ?? link.Uri.AbsoluteUri;
         }
 
         void Launch(string value)
@@ -100,16 +92,20 @@ namespace GuoGuo
                 player = null;
                 SetAuthorAvatar(null);
                 ResetSession();
-                Save(); State();
+                if (!closing) { Save(); State(); }
             };
             try
             {
                 next.Show();
-                next.Open(src, Data.Find(src) == null ? 0 : Data.Find(src).seconds);
-                current = Data.Visit(src);
+                // Older records can include both p and cid in a different order.
+                Entry prior = Data.Find(value) ?? Data.Find(src);
+                next.Open(src, prior == null ? 0 : prior.seconds);
+                current = Data.Visit(prior == null ? src : prior.source);
+                progressDirty = false;
                 if (File.Exists(src)) current.title = Path.GetFileName(src);
                 ApplyPlayer();
-                Save(); State(true);
+                Save(); lastSave = DateTime.UtcNow;
+                State(true);
                 if (P.minimize) WindowState = FormWindowState.Minimized;
             }
             catch { next.Close(); throw; }
@@ -133,11 +129,29 @@ namespace GuoGuo
                 Data.left = player.Left; Data.top = player.Top;
                 Data.width = player.Width; Data.height = player.Height;
             }
-            if (player.Seconds >= 0 && !Double.IsInfinity(player.Seconds) && (player.Seconds > 0 || current.seconds < 1))
-                current.seconds = player.Seconds;
-            string title = player.VideoTitle;
-            if (!String.IsNullOrWhiteSpace(title) && title != "about:blank")
-                current.title = title.Substring(0, Math.Min(180, title.Length));
+            if (!player.HasProgress) return;
+            if (current.source != player.Source && BiliPage.DifferentGuide(current.source, player.Source))
+                current = Data.Visit(player.Source);
+            Data.UpdatePlayback(current, player.Source, player.VideoTitle, player.Seconds);
+        }
+
+        void UpdateHistory(DateTime now)
+        {
+            if (current == null) return;
+            string oldTitle = current.title, oldSource = current.source;
+            double oldTime = current.seconds;
+            CaptureProgress();
+            bool switched = current.source != oldSource;
+            if (switched) State();
+            else if (current.title != oldTitle)
+                Send(new { type="title", title=current.title, source=current.source });
+
+            progressDirty |= switched || current.seconds != oldTime || current.title != oldTitle;
+            if (switched || (progressDirty && (now - lastSave).TotalSeconds >= 10))
+            {
+                Save();
+                lastSave = now;
+            }
         }
 
         void ApplyPlayer()

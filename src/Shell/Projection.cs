@@ -51,14 +51,7 @@ namespace GuoGuo
             }
             if ((now - lastClean).TotalSeconds >= 2) CleanFrames();
             if (faded != (P.fade && cues.Combat)) ApplyPlayer();
-            if (current != null)
-            {
-                string oldTitle = current.title;
-                CaptureProgress();
-                if (current.title != oldTitle && Ready)
-                    Send(new { type="title", title=current.title, source=current.source });
-                if ((now - lastSave).TotalSeconds > 12) { Save(); lastSave = now; }
-            }
+            UpdateHistory(now);
             string vision = String.IsNullOrEmpty(frameProblem) ? navigator.Status : frameProblem;
             if (P.radar && mapProblem != "") vision += " · " + mapProblem;
             if (P.cacheSeconds > 0 && cacheProblem != "") vision += " · " + cacheProblem;
