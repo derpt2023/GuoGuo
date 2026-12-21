@@ -73,11 +73,11 @@
     if (w < 32 || h < 32) return null;
     try {
       const k = Math.min(1, 1920 / w, 1080 / h);
-      // Both default minimaps fit in the first 30% of the image height.
+      // Guides often magnify the minimap and crop away its rim.
       // Preserve the height for the HUD coordinate system in Frames.Locate.
       const height = Math.round(h * k);
-      const width = Math.min(Math.round(w * k), cornerOnly ? Math.ceil(.30 * height) : Infinity);
-      const rows = cornerOnly ? Math.min(height, Math.ceil(.25 * height)) : height;
+      const width = Math.min(Math.round(w * k), cornerOnly ? Math.ceil(.67 * height) : Infinity);
+      const rows = cornerOnly ? Math.min(height, Math.ceil(.67 * height)) : height;
       let frame = frames.get(cornerOnly);
       if (!frame || frame.width !== width || frame.height !== height) {
         frame = document.createElement('canvas');
@@ -100,13 +100,26 @@
   // Select only choices that the site presents as available to this viewer.
   // Stop applying preferences after startup so manual changes stay in effect.
   let preferences, pending, preferenceTimer, mediaAddress;
-  function configurePlayback(danmaku, highest) {
-    preferences = { danmaku, highest };
-    mediaAddress = location.pathname + location.search;
-    pending = { dm: true, quality: !!highest, tries: 0 };
+  function currentPart() {
+    const query = new URLSearchParams(location.search);
+    return location.pathname + ':' + (query.get('p') || '1') + ':' + (query.get('cid') || '');
+  }
+
+  function configurePlayback(danmaku, highest, subtitles) {
+    const address = currentPart();
+    const fresh = mediaAddress !== address || !preferences;
+    mediaAddress = address;
+    pending = {
+      dm: fresh || preferences.danmaku !== danmaku || pending.dm,
+      quality: highest && (fresh || !preferences.highest || pending.quality),
+      subtitles: !live && subtitles && (fresh || !preferences.subtitles || pending.subtitles),
+      tries: 0,
+    };
+    preferences = { danmaku, highest, subtitles };
     clearInterval(preferenceTimer);
     preferenceTimer = setInterval(() => {
-      if (++pending.tries > 32 || (!pending.dm && !pending.quality)) {
+      if (++pending.tries > 32 || (!pending.dm && !pending.quality && !pending.subtitles)) {
+        pending.dm = pending.quality = pending.subtitles = false;
         clearInterval(preferenceTimer);
         return;
       }
@@ -116,19 +129,59 @@
     }, 500);
   }
 
+  // A user choosing a track or using the switch while controls load wins.
+  document.addEventListener('click', (event) => {
+    if (!event.isTrusted || !pending || !event.target.closest) return;
+    if (event.target.closest('.bpx-player-ctrl-subtitle')) pending.subtitles = false;
+    if (event.target.closest('.bpx-player-dm-switch')) pending.dm = false;
+    if (event.target.closest('.bpx-player-ctrl-quality')) pending.quality = false;
+  }, true);
+
   function unlocked(item) {
     return !item.matches('[disabled],[aria-disabled="true"],.disabled,.bpx-state-disabled') &&
       !item.querySelector('[class*="badge-needlogin"],[class*="badge-bigvip"],[class*="badge-pay"]') &&
       !/登录|会员|付费|购买|试用|专享|解锁/.test(item.textContent);
   }
 
+  function subtitleRank(code, name) {
+    code = (code || '').toLowerCase().replaceAll('_', '-');
+    const ai = /^ai-|^auto-/.test(code) || /AI|自动生成/.test(name);
+    const language = code.replace(/^(ai|auto)-/, '');
+    if (/^zh-(cn|hans|sg)(-|$)/.test(language) || /简体|簡體|中文（中国）/.test(name)) return ai ? 2 : 0;
+    if (/^zh-(hant|tw|hk|mo)/.test(language) || /繁体|繁體/.test(name)) return ai ? 4 : 3;
+    if (/^(zh|cmn|zho)(-|$)/.test(language) || /中文|汉语|普通话/.test(name)) return ai ? 2 : 1;
+    return 5;
+  }
+
+  function applySubtitles(box) {
+    const menu = box.querySelector('.bpx-player-ctrl-subtitle');
+    if (!menu) return;
+    const languages = menu.querySelector('.bpx-player-ctrl-subtitle-language');
+    const login = menu.querySelector('.bpx-player-ctrl-subtitle-language-unlogin');
+    // The public player may populate hidden rows behind a login prompt.
+    if (login && getComputedStyle(login).display !== 'none') return;
+    if (languages && getComputedStyle(languages).display === 'none') return;
+    const primary = menu.querySelector('.bpx-player-ctrl-subtitle-major-inner') || languages || menu;
+    const rows = [...primary.querySelectorAll('.bpx-player-ctrl-subtitle-language-item[data-lan]')]
+      .filter((row) => !row.closest('.bpx-player-ctrl-subtitle-minor') && unlocked(row) &&
+        !row.hidden && getComputedStyle(row).display !== 'none' &&
+        !/^(off|close|none|0|)$/.test(row.dataset.lan) && trim(row.textContent) !== '关闭');
+    if (!rows.length) return;
+    const rank = (row) => subtitleRank(row.dataset.lan, trim(row.textContent));
+    const best = rows.sort((a, b) => rank(a) - rank(b))[0];
+    const selected = rows.find((row) => row.matches('.bpx-state-active,.active,[aria-selected="true"]'));
+    pending.subtitles = false;
+    if (!selected || rank(best) < rank(selected)) best.click();
+  }
+
   function applyVideoPreferences() {
     const box = video.closest('.bpx-player-container, .bilibili-player') || document;
     const dm = box.querySelector('.bpx-player-dm-switch input[type=checkbox], .bui-danmaku-switch-input');
     if (pending.dm && dm && !dm.disabled) {
+      pending.dm = false;
       if (dm.checked !== preferences.danmaku) dm.click();
-      pending.dm = dm.checked !== preferences.danmaku;
     }
+    if (pending.subtitles) applySubtitles(box);
     if (pending.quality) {
       const menu = box.querySelectorAll('.bpx-player-ctrl-quality-menu-item[data-value]');
       // Bilibili orders this menu from the highest stream down to Auto (0).
@@ -232,8 +285,8 @@
 
   function update() {
     if (!video?.isConnected || (!video.videoWidth && !video.error)) detect();
-    if (preferences && mediaAddress !== location.pathname + location.search)
-      configurePlayback(preferences.danmaku, preferences.highest);
+    if (preferences && mediaAddress !== currentPart())
+      configurePlayback(preferences.danmaku, preferences.highest, preferences.subtitles);
     if (!started && video?.readyState >= 1) {
       started = true;
       if (!live && resume > 0 && resume < video.duration - 2) video.currentTime = resume;
@@ -265,7 +318,7 @@
       detect();
     }
     if (!local && typeof data.siteDanmaku === 'boolean') {
-      configurePlayback(data.siteDanmaku, data.siteHighest);
+      configurePlayback(data.siteDanmaku, data.siteHighest, data.siteSubtitles);
     }
     if (!video) return;
     if (data.action) transportRevision++;

@@ -24,7 +24,7 @@ namespace GuoGuo
     {
         public bool direction = true, radar = false, immersive, hole = true, dodge = false;
         public bool autoPause = true, fade = true, ocr = true, pinned = true;
-        public bool dock = true, biliDanmaku = true, highest = true;
+        public bool dock = true, biliDanmaku = false, biliSubtitles = true, highest = true;
         public int cacheSeconds = 30;
         public bool danmaku = false, dialog, selectOptions, minimize = false, global = false;
         public int opacity = 95, chatOpacity = 90, chatSize = 24, chatSpeed = 125;
@@ -108,7 +108,18 @@ namespace GuoGuo
 
         static Library Read(string path)
         {
-            Library value = Json.Deserialize<Library>(File.ReadAllText(path));
+            return ParseLibrary(File.ReadAllText(path));
+        }
+
+        internal static Library ParseLibrary(string text)
+        {
+            var raw = Json.Deserialize<Dictionary<string,object>>(text);
+            object options;
+            var prefs = raw.TryGetValue("prefs", out options) ? options as Dictionary<string,object> : null;
+            // 0.2.0 persisted the old default even when it was never changed.
+            // New saves always include biliSubtitles, so manual choices survive.
+            if (prefs != null && !prefs.ContainsKey("biliSubtitles")) prefs["biliDanmaku"] = false;
+            Library value = Json.ConvertToType<Library>(raw);
             value.Validate();
             return value;
         }

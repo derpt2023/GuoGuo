@@ -68,7 +68,13 @@ namespace GuoGuo
         {
             var store = new Store(work);
             var legacy = Store.Json.Deserialize<Preferences>("{\"radar\":true}");
-            Expect(legacy.biliDanmaku && legacy.highest && legacy.dock && legacy.cacheSeconds==30,"legacy settings defaults");
+            Expect(!legacy.biliDanmaku && legacy.biliSubtitles && legacy.highest && legacy.dock && legacy.cacheSeconds==30,"legacy settings defaults");
+            var previous = Store.ParseLibrary("{\"prefs\":{\"biliDanmaku\":true,\"highest\":false}}");
+            Expect(!previous.prefs.biliDanmaku && previous.prefs.biliSubtitles && !previous.prefs.highest,"0.2.0 video defaults");
+            previous.prefs.biliDanmaku = true;
+            previous.prefs.biliSubtitles = false;
+            var manual = Store.ParseLibrary(Store.Json.Serialize(previous));
+            Expect(manual.prefs.biliDanmaku && !manual.prefs.biliSubtitles, "keep manual video choices on reload");
             store.Data.Visit("demo").favorite = true;
             store.Save();
             for(int i=0;i<162;i++) store.Data.Visit("x"+i);
@@ -121,6 +127,7 @@ namespace GuoGuo
             for (int i = 0; i < 130 && !app.Ready; i++) await Task.Delay(100);
             Expect(app.Ready, "WebView2 load");
             var core = app.View.CoreWebView2;
+            await PlayerTests.CheckSiteControls(core.Environment);
             Directory.CreateDirectory("docs/assets");
             await Task.Delay(700);
             Size original = app.Size;

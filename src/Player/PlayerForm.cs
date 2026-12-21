@@ -22,7 +22,7 @@ namespace GuoGuo
         double resume;
         double[] viewport;
         bool editing, ready, problem, playing;
-        bool siteDanmaku = true, siteHighest = true;
+        bool siteDanmaku = false, siteHighest = true, siteSubtitles = true;
         bool ClosedOrClosing { get { return IsDisposed || Disposing; } }
 
         public event Action<string> Subtitle, Danmaku, Notice;
@@ -134,7 +134,7 @@ namespace GuoGuo
             {
                 case "ready":
                     ready = true;
-                    Post(new { mode = Mode, resume, siteDanmaku, siteHighest });
+                    Post(new { mode = Mode, resume, siteDanmaku, siteHighest, siteSubtitles });
                     break;
                 case "editing":
                     editing = data.editing;
@@ -188,12 +188,13 @@ namespace GuoGuo
             catch (InvalidOperationException) { ready = false; }
         }
 
-        public void SetBiliOptions(bool danmaku, bool highest)
+        public void SetBiliOptions(bool danmaku, bool highest, bool subtitles)
         {
-            if (siteDanmaku == danmaku && siteHighest == highest) return;
+            if (siteDanmaku == danmaku && siteHighest == highest && siteSubtitles == subtitles) return;
             siteDanmaku = danmaku;
             siteHighest = highest;
-            Post(new { siteDanmaku, siteHighest });
+            siteSubtitles = subtitles;
+            Post(new { siteDanmaku, siteHighest, siteSubtitles });
         }
 
         public void Command(string action)
