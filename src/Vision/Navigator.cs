@@ -88,8 +88,9 @@ namespace GuoGuo
                 var b = Locate(atlas, guide, ref lastVideo, ref retryVideo, true, a);
                 if (a != null && b != null)
                 {
-                    result = MapMatch.FromAtlas(b.WorldX - a.WorldX, b.WorldY - a.WorldY);
-                    string layer = a.IsFloor || b.IsFloor ? "地下" : a.Scale > 1 ? "城镇" : "提瓦特";
+                    result = MapMatch.Between(a,b);
+                    string layer = result.DifferentLayers ? "异层 · 水平距离" :
+                        a.IsFloor ? "地下" : a.Scale > 1 ? "城镇" : "提瓦特";
                     info = layer + " · 约 " + result.Metres + " 米";
                 }
                 else info = a == null && b == null ? "双方尚未定位" :

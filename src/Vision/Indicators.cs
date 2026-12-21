@@ -8,6 +8,7 @@ namespace GuoGuo
     internal sealed partial class Navigator
     {
         static readonly Color Mint = Color.FromArgb(49, 248, 202);
+        static readonly Color Amber = Color.FromArgb(255, 208, 115);
         static readonly Color Ink = Color.FromArgb(17, 53, 60);
         double displayed = -1;
         long lastDraw;
@@ -142,7 +143,7 @@ namespace GuoGuo
             g.TranslateTransform(x, y);
             g.ScaleTransform(k, k);
             using (var bg = new SolidBrush(Ink))
-            using (var mint = new SolidBrush(Mint))
+            using (var mint = new SolidBrush(match.DifferentLayers ? Amber : Mint))
             {
                 g.FillEllipse(bg, -28, -28, 56, 56);
                 g.FillEllipse(mint, -25, -25, 50, 50);
@@ -164,7 +165,7 @@ namespace GuoGuo
                     g.FillPie(Brushes.White, -14, 3, 28, 19, 180, 180);
                 }
             }
-            if (near)
+            if (near && !match.DifferentLayers)
             {
                 for (int i = 0; i < 2; i++)
                 {
@@ -174,7 +175,7 @@ namespace GuoGuo
                         g.DrawArc(pen, -w, 21 + 16 * pulse, 2 * w, 15, 10, 160);
                 }
             }
-            else
+            else if (!near)
             {
                 var arrow = g.Save();
                 g.RotateTransform(match.Bearing - view);
@@ -182,13 +183,16 @@ namespace GuoGuo
                 g.Restore(arrow);
             }
             float labelY = near ? -60 : 48;
-            using (var font = new Font("Microsoft YaHei UI", 15, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var font = new Font("Microsoft YaHei UI", match.DifferentLayers ? 13 : 15, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var text = new SolidBrush(match.DifferentLayers ? Amber : Color.White))
             using (var align = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
             using (var bg = new SolidBrush(Color.FromArgb(210,Ink)))
             {
-                var rect = new RectangleF(-60,labelY,120,24);
+                float half = match.DifferentLayers ? 69 : 60;
+                var rect = new RectangleF(-half,labelY,half*2,24);
                 g.FillRectangle(bg,rect);
-                g.DrawString((northUp ? "北向 " : "") + "约 " + match.Metres + " m",font,Brushes.White,rect,align);
+                string prefix = (northUp && !near ? "北向 " : "") + (match.DifferentLayers ? "异层 " : "约 ");
+                g.DrawString(prefix + match.Metres + " m",font,text,rect,align);
             }
             g.Restore(state);
             int padding = (int)Math.Ceiling(75 * k);

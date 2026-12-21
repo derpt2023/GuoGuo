@@ -40,7 +40,10 @@ namespace GuoGuo
                 width % 256 != 0 || height % 256 != 0) throw new InvalidDataException("需要 256 图块的提瓦特全图");
         }
 
-        public TeyvatAtlas(string path) : this(path,null) { }
+        public TeyvatAtlas(string path, Func<string,LayerBitmap> fallback=null) : this(path,(CitySheet)null)
+        {
+            readLayer=fallback;
+        }
 
         TeyvatAtlas(string path, CitySheet sheet)
         {
@@ -99,7 +102,8 @@ namespace GuoGuo
         {
             public int X, Y;
             public double Score, Scale = 1;
-            public bool IsFloor;
+            public string FloorId;
+            public bool IsFloor { get { return FloorId != null; } }
             public double WorldX { get { return preciseX; } }
             public double WorldY { get { return preciseY; } }
             internal double preciseX, preciseY, diameter;

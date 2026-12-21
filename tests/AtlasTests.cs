@@ -41,7 +41,7 @@ namespace GuoGuo
             return image;
         }
 
-        static void TestPair(string path, Point game, Point guide)
+        internal static void TestPair(string path, Point game, Point guide)
         {
             var atlas=new TeyvatAtlas(path);
             using (var world=new Bitmap(path))
@@ -114,9 +114,73 @@ namespace GuoGuo
             Console.WriteLine("PASS atlas {0} synthetic frames, mean {1:0.00}m, max {2:0.00}m",count,total/count,worst);
         }
 
+        static void TestFloors(string path)
+        {
+            string root=Path.GetDirectoryName(path);
+            string bad=Path.Combine(root,"layer_map_0_info.json");
+            string info=Path.Combine(root,"layer_map_info.json");
+            string extra=Path.Combine(root,"template_match_studio_layers.json");
+            string[] names={"LayeredMap_3340101","LayeredMap_3430401_scale_2","LayeredMap_10_-1"};
+            try
+            {
+                File.WriteAllText(bad,"[invalid");
+                using(var world=new Bitmap(path))
+                using(var full=new Bitmap(2048,2048))
+                using(var image=Mini(world,345.3,412.6,214,110))
+                {
+                    using(var g=Graphics.FromImage(full))
+                    {
+                        g.InterpolationMode=InterpolationMode.NearestNeighbor;
+                        g.PixelOffsetMode=PixelOffsetMode.Half;
+                        g.DrawImage(world,new Rectangle(0,0,2048,2048));
+                    }
+                    var map=MapFrame.Read(image);
+                    for(int i=0;i<names.Length;i++)
+                    {
+                        int scale=i+1;
+                        string file=Path.Combine(root,names[i]+"_gray.webp");
+                        string layer="{\"LayerId\":\""+names[i]+"\",\"Scale\":"+scale+",\"Left\":6000,\"Top\":3000}";
+                        // Missing layers are optional. Repeated records in the
+                        // two sources must not create competing, identical peaks.
+                        File.WriteAllText(info,"[{\"LayerId\":\"LayeredMap_999\",\"Scale\":2,\"Left\":6000,\"Top\":3000},"+layer+"]");
+                        File.WriteAllText(extra,"["+layer+"]");
+                        double x=4096-6000/4.0+345.3/scale;
+                        double y=3072-3000/4.0+412.6/scale;
+                        var hint=new TeyvatAtlas.Fix {preciseX=x+2,preciseY=y-2};
+                        var without=new TeyvatAtlas(path).Search(map,MapMatch.AtlasDiameter,null,false,hint);
+                        Check(without!=null && !without.IsFloor,"missing floor uses surface");
+                        // WIC detects the stream format. A synthetic PNG keeps
+                        // these tests independent of any game files and codecs.
+                        full.Save(file,ImageFormat.Png);
+                        var atlas=new TeyvatAtlas(path);
+                        var hit=atlas.Search(map,MapMatch.AtlasDiameter,null,false,hint);
+                        Check(hit!=null && hit.IsFloor && hit.Scale==scale,"floor "+names[i]);
+                        Check(Math.Abs(hit.WorldX-x)<.25 && Math.Abs(hit.WorldY-y)<.25,"floor units "+scale);
+                        var next=atlas.Search(map,MapMatch.AtlasDiameter,hit);
+                        Check(next!=null && next.IsFloor && next.Scale==scale,"track floor "+scale);
+                        Check(hit.FloorId==names[i] && !MapMatch.Between(hit,next).DifferentLayers,"same layer");
+                        Check(MapMatch.Between(hit,without).DifferentLayers,"surface vs floor");
+                        var stacked=new TeyvatAtlas.Fix { FloorId=names[(i+1)%names.Length],
+                            preciseX=hit.WorldX,preciseY=hit.WorldY };
+                        var match=MapMatch.Between(hit,stacked);
+                        Check(match.DifferentLayers && match.Metres==0,"stacked layers share horizontal coordinates");
+                    }
+                }
+            }
+            finally
+            {
+                foreach(string name in names) File.Delete(Path.Combine(root,name+"_gray.webp"));
+                File.Delete(info);
+                File.Delete(extra);
+                File.Delete(bad);
+            }
+        }
+
         public static void Run()
         {
-            string path=Path.Combine(Path.GetTempPath(),"gg-atlas-"+Guid.NewGuid().ToString("N")+".png");
+            string root=Path.Combine(Path.GetTempPath(),"gg-atlas-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            string path=Path.Combine(root,TeyvatAtlas.FileName);
             try
             {
                 using (var world=new Bitmap(512,512))
@@ -134,9 +198,14 @@ namespace GuoGuo
                 }
                 TestPair(path,new Point(120,240),new Point(360,420));
                 TestRegistration(path);
+                TestFloors(path);
                 Check(MapMatch.FromAtlas(3,4).Metres==20,"coordinate units");
             }
-            finally { if(File.Exists(path)) File.Delete(path); }
+            finally
+            {
+                File.Delete(path);
+                Directory.Delete(root);
+            }
 
             // Optional known coordinates apply only to the local 22 by 19 edition.
             string local = TeyvatAtlas.Discover(null);

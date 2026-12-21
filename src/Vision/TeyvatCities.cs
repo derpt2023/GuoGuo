@@ -8,72 +8,128 @@ using System.Web.Script.Serialization;
 
 namespace GuoGuo
 {
+    // Source dimensions and a quarter-size gray plane, rounded per axis.
+    internal sealed class LayerBitmap
+    {
+        internal int Width, Height;
+        internal byte[] Pixels;
+    }
+
     internal sealed partial class TeyvatAtlas
     {
+        readonly Func<string,LayerBitmap> readLayer;
         readonly CitySheet cities;
         readonly Lazy<TeyvatAtlas> cityAtlas;
         readonly string directory;
         TeyvatAtlas nearby;
         Fix nearbyOrigin, recentGame, recentGuide;
 
-        // City and underground overlays have magnified, independent map art.
+        // City and underground overlays have independent map art and scales.
         // Pack reduced pixels for one coarse search, then map back to Teyvat.
         sealed class City
         {
+            public City() { Left=Top=Double.NaN; }
             public string LayerId { get; set; }
             public double Scale { get; set; }
             public double Left { get; set; }
             public double Top { get; set; }
             internal double StepX, StepY;
             internal Rectangle Bounds;
+
+            internal bool Valid(bool floor)
+            {
+                if(!(Math.Abs(Left)<100000 && Math.Abs(Top)<100000) ||
+                    String.IsNullOrEmpty(LayerId) || LayerId.Length>64) return false;
+                if(!floor) return Scale==3 && Regex.IsMatch(LayerId,@"^City_[0-9]+\z");
+                // Some underwater areas use a 1:1 layer. Layer IDs may
+                // specify a signed floor or an explicit scale suffix.
+                return (Scale==1 || Scale==2 || Scale==3) &&
+                    Regex.IsMatch(LayerId,@"^LayeredMap_[0-9]+(?:_-?[0-9]+|_scale_[12])?\z");
+            }
+
+            internal bool Near(Fix origin,int sourceWidth,int sourceHeight)
+            {
+                if(origin==null) return true;
+                double dx=Left-(OriginX-origin.WorldX)*4;
+                double dy=Top-(OriginY-origin.WorldY)*4;
+                return dx>=-60 && dy>=-60 && dx<=sourceWidth/Scale+60 && dy<=sourceHeight/Scale+60;
+            }
+
+            internal bool Measure(Fix origin, int sourceWidth, int sourceHeight, out int w, out int h)
+            {
+                w=(sourceWidth+2)/4; h=(sourceHeight+2)/4;
+                if(w<90 || h<90 || sourceWidth>MaxLayerPixels || sourceHeight>MaxLayerPixels ||
+                    !Near(origin,sourceWidth,sourceHeight)) return false;
+                // Some source dimensions are not divisible by four.
+                StepX=sourceWidth/(4.0*w*Scale);
+                StepY=sourceHeight/(4.0*h*Scale);
+                return true;
+            }
         }
+
+        // BetterGI's 22 x 19 Teyvat atlas places the world origin at
+        // column 16, row 12, measured in 256-pixel tiles.
+        const double OriginX=4096,OriginY=3072;
+        const int MaxLayerPixels=6400;
 
         sealed class CitySheet
         {
             public readonly int Width=2048;
             public int Height;
             public byte[] Pixels;
-            public double OriginX, OriginY;
             public readonly List<City> Layers=new List<City>();
         }
 
-        static TeyvatAtlas LoadCities(string directory,Fix origin=null)
+        static City[] ReadMetadata(string file)
         {
             try
             {
-                // BetterGI's 22 x 19 Teyvat atlas places the world origin at
-                // column 16, row 12, measured in 256-pixel tiles.
-                var sheet=new CitySheet { OriginX=4096,OriginY=3072 };
+                if(!File.Exists(file) || new FileInfo(file).Length>1024*1024) return null;
+                return new JavaScriptSerializer().Deserialize<City[]>(File.ReadAllText(file));
+            }
+            catch(ArgumentException) { return null; }
+            catch(InvalidOperationException) { return null; }
+            catch(FormatException) { return null; }
+            catch(OverflowException) { return null; }
+            catch(IOException) { return null; }
+            catch(UnauthorizedAccessException) { return null; }
+        }
+
+        TeyvatAtlas LoadCities(string directory,Fix origin=null)
+        {
+            try
+            {
+                var sheet=new CitySheet();
                 bool floor=origin!=null;
                 var metadata=new List<string>(Directory.GetFiles(directory,floor ? "layer_map*info*.json" : "city*_info.json"));
+                metadata.Sort(StringComparer.OrdinalIgnoreCase);
                 metadata.Add(Path.Combine(directory,floor ? "template_match_studio_layers.json" : "template_match_studio_cities.json"));
-                double px=floor ? (sheet.OriginX-origin.WorldX)*4 : 0;
-                double py=floor ? (sheet.OriginY-origin.WorldY)*4 : 0;
                 var names=new HashSet<string>();
                 var blocks=new List<byte[]>();
                 int x=60,y=60,row=0;
                 foreach (string file in metadata)
                 {
-                    if (!File.Exists(file) || new FileInfo(file).Length>1024*1024) continue;
-                    City[] list;
-                    try { list=new JavaScriptSerializer().Deserialize<City[]>(File.ReadAllText(file)); }
-                    catch (ArgumentException) { continue; }
+                    var list=ReadMetadata(file);
                     if (list==null) continue;
                     foreach (var city in list)
                     {
-                        if (city==null || (city.Scale!=3 && !(floor && city.Scale==2)) ||
-                            !Regex.IsMatch(city.LayerId??"",floor ? @"^LayeredMap_[0-9]+(_-?[0-9]+)?\z" : @"^City_[0-9]+\z") ||
+                        if (city==null || !city.Valid(floor) || !city.Near(origin,MaxLayerPixels,MaxLayerPixels) ||
                             !names.Add(city.LayerId)) continue;
-                        if(floor && (city.Left<px-60 || city.Top<py-60 || city.Left>px+700 ||
-                            city.Top>py+700 || blocks.Count>=10)) continue;
                         string image=Path.Combine(directory,city.LayerId+"_gray.webp");
                         if (!File.Exists(image)) continue;
                         int w,h;
                         byte[] block;
-                        try { block=CityDecoder.Read(image,city,out w,out h); }
-                        catch (COMException) { continue; }
+                        try { block=CityDecoder.Read(image,city,origin,out w,out h); }
+                        catch (COMException)
+                        {
+                            var layer=readLayer==null ? null : readLayer(image);
+                            if(layer==null || !city.Measure(origin,layer.Width,layer.Height,out w,out h) ||
+                                layer.Pixels==null || layer.Pixels.Length!=w*h) continue;
+                            block=layer.Pixels;
+                        }
+                        catch (IOException) { continue; }
+                        catch (UnauthorizedAccessException) { continue; }
                         if (block==null || w>sheet.Width-120) continue;
-                        if(floor && (city.Left-px>w*city.StepX*4+60 || city.Top-py>h*city.StepY*4+60)) continue;
                         if (x+w>sheet.Width-60) { x=60; y+=row+8; row=0; }
                         if (y+h>8000) continue;
                         city.Bounds=new Rectangle(x,y,w,h);
@@ -113,7 +169,7 @@ namespace GuoGuo
             [DllImport(Dll)] static extern int WICConvertBitmapSource(ref Guid format,IntPtr source,out IntPtr bitmap);
             [DllImport(Dll)] static extern int IWICBitmapSource_CopyPixels_Proxy(IntPtr bitmap,IntPtr area,int stride,int size,[Out] byte[] pixels);
 
-            public static byte[] Read(string path,City city,out int width,out int height)
+            public static byte[] Read(string path,City city,Fix origin,out int width,out int height)
             {
                 IntPtr factory=IntPtr.Zero,decoder=IntPtr.Zero,frame=IntPtr.Zero,scaler=IntPtr.Zero,gray=IntPtr.Zero;
                 try
@@ -122,12 +178,9 @@ namespace GuoGuo
                     Marshal.ThrowExceptionForHR(IWICImagingFactory_CreateDecoderFromFilename_Proxy(factory,path,IntPtr.Zero,0x80000000,0,out decoder));
                     Marshal.ThrowExceptionForHR(IWICBitmapDecoder_GetFrame_Proxy(decoder,0,out frame));
                     Marshal.ThrowExceptionForHR(IWICBitmapSource_GetSize_Proxy(frame,out width,out height));
-                    int sourceWidth=width,sourceHeight=height;
-                    width=(width+2)/4; height=(height+2)/4;
-                    if (width<90 || height<90 || width>1600 || height>1600) return null;
-                    // Some city sheet dimensions are not divisible by four.
-                    city.StepX=sourceWidth/(4.0*width*city.Scale);
-                    city.StepY=sourceHeight/(4.0*height*city.Scale);
+                    // The largest lake extends over 3 km from its corner.
+                    // Check actual bounds before scaling or copying pixels.
+                    if(!city.Measure(origin,width,height,out width,out height)) return null;
                     Marshal.ThrowExceptionForHR(IWICImagingFactory_CreateBitmapScaler_Proxy(factory,out scaler));
                     Marshal.ThrowExceptionForHR(IWICBitmapScaler_Initialize_Proxy(scaler,frame,width,height,3));
                     var format=new Guid("6fddc324-4e03-4bfe-b185-3d77768dc908"); // GUID_WICPixelFormat8bppGray
@@ -154,10 +207,10 @@ namespace GuoGuo
             {
                 Rectangle r=city.Bounds;
                 if (!r.Contains(match.X,match.Y)) continue;
-                double x=cities.OriginX-city.Left/4+(match.WorldX-r.Left)*city.StepX;
-                double y=cities.OriginY-city.Top/4+(match.WorldY-r.Top)*city.StepY;
+                double x=OriginX-city.Left/4+(match.WorldX-r.Left)*city.StepX;
+                double y=OriginY-city.Top/4+(match.WorldY-r.Top)*city.StepY;
                 return new Fix { X=(int)Math.Round(x),Y=(int)Math.Round(y), preciseX=x,preciseY=y,
-                    IsFloor=city.LayerId.StartsWith("LayeredMap_",StringComparison.Ordinal),
+                    FloorId=city.LayerId.StartsWith("LayeredMap_",StringComparison.Ordinal) ? city.LayerId : null,
                     Scale=city.Scale,Score=match.Score,cityX=match.X,cityY=match.Y,diameter=match.diameter,layer=this };
             }
             return null;

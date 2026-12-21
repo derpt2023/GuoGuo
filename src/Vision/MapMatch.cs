@@ -15,10 +15,19 @@ namespace GuoGuo
         internal const double AtlasDiameter = RadiusMetres * 2 / MetresPerPixel;
         public readonly double X, Y, Distance;
         public readonly int Bearing;
+        public readonly bool DifferentLayers;
         public int Metres { get { return (int)Math.Round(Distance * RadiusMetres); } }
-        public static MapMatch FromAtlas(double dx, double dy)
+        public static MapMatch FromAtlas(double dx, double dy, bool differentLayers=false)
         {
-            return new MapMatch(dx * MetresPerPixel / RadiusMetres, dy * MetresPerPixel / RadiusMetres);
+            return new MapMatch(dx * MetresPerPixel / RadiusMetres, dy * MetresPerPixel / RadiusMetres, differentLayers);
+        }
+
+        // Map layers identify different terrain sheets. They provide no
+        // altitude, so the measured distance remains strictly horizontal.
+        public static MapMatch Between(TeyvatAtlas.Fix game, TeyvatAtlas.Fix video)
+        {
+            return FromAtlas(video.WorldX-game.WorldX, video.WorldY-game.WorldY,
+                game.FloorId != video.FloorId);
         }
 
         public MapMatch AtZoom(double zoom)
@@ -26,8 +35,9 @@ namespace GuoGuo
             return zoom > 1 ? new MapMatch(X / zoom, Y / zoom) : this;
         }
 
-        internal MapMatch(double dx, double dy)
+        internal MapMatch(double dx, double dy, bool differentLayers=false)
         {
+            DifferentLayers = differentLayers;
             X = dx;
             Y = dy;
             Distance = Math.Sqrt(X * X + Y * Y);
