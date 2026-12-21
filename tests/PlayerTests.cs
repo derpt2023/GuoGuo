@@ -73,6 +73,21 @@ namespace GuoGuo
         // The account gate starts visible. Unlock only the synthetic menu.
         internal static async Task CheckSiteControls(CoreWebView2Environment environment)
         {
+            const string room = @"<!doctype html><div class='live-player-mounter'>
+              <video></video><div id='layer' class='web-player-danmaku'></div>
+              <div id='controls' class='live-web-player-controller'></div></div>
+              <script>
+                window.clicks=0;
+                window.v=document.querySelector('video');
+                Object.defineProperties(v,{videoWidth:{value:640}, readyState:{value:4}, paused:{value:false}});
+                window.mount=()=>{
+                  controls.innerHTML='<div class=right-area><div class=tip-wrap><span class=tip>开启弹幕</span>'+
+                    '<button class=icon></button></div></div>';
+                  controls.querySelector('.icon').onclick=()=>{
+                    controls.querySelector('.tip').textContent=(++clicks%2?'关闭':'开启')+'弹幕';
+                  };
+                };
+              </script>";
             const string markup = @"<!doctype html><div class='bpx-player-container'>
               <video></video>
               <input class='bui-danmaku-switch-input' type='checkbox' checked>
@@ -121,7 +136,8 @@ namespace GuoGuo
                     core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
                     core.WebResourceRequested += (s,e) => {
                         if (e.ResourceContext == CoreWebView2WebResourceContext.Document)
-                            e.Response = environment.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(markup)),
+                            e.Response = environment.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(
+                                new Uri(e.Request.Uri).Host=="live.bilibili.com" ? room : markup)),
                                 200, "OK", "Content-Type: text/html; charset=utf-8");
                         else e.Response = environment.CreateWebResourceResponse(null, 404, "Unavailable", "");
                     };
@@ -143,6 +159,11 @@ namespace GuoGuo
                     string check = "document.querySelector('input')?.checked === false";
                     for (int i=0; i<60 && await core.ExecuteScriptAsync(check)!="true"; i++) await Task.Delay(100);
                     Expect(await core.ExecuteScriptAsync(check)=="true", "danmaku default");
+                    const string toggle = "{\"action\":\"chatToggle\"}";
+                    core.PostWebMessageAsJson(toggle);
+                    await WaitFor(core, "document.querySelector('input').checked", "site shortcut without projection");
+                    core.PostWebMessageAsJson(toggle);
+                    await WaitFor(core, check, "site shortcut second press");
                     Expect(await core.ExecuteScriptAsync("picks.length")=="0", "locked subtitles");
                     await core.ExecuteScriptAsync("document.getElementById('gate').style.display='none'");
                     for (int i=0; i<60 && !cue; i++) await Task.Delay(100);
@@ -168,6 +189,10 @@ namespace GuoGuo
                           !node.closest('[data-gg-projected]'))")=="true", "only the projected layer disappears");
                     core.PostWebMessageAsJson("{\"mode\":\"immersive\"}");
                     await Task.Delay(350);
+                    core.PostWebMessageAsJson(toggle);
+                    await WaitFor(core, check + " && " + visibleLayer, "shortcut clears projected comments");
+                    core.PostWebMessageAsJson(toggle);
+                    await WaitFor(core, projected, "shortcut starts projection in immersive mode");
                     await core.ExecuteScriptAsync("row('discard',document.body); row('first'); row('first')");
                     for (int i=0; i<30 && chats==0; i++) await Task.Delay(100);
                     Expect(chats==1 && latest.Contains("first") && authors==1, "isolated player layer and uploader");
@@ -209,9 +234,38 @@ namespace GuoGuo
                     Expect(liveDuration && await core.ExecuteScriptAsync(visibleLayer +
                         " && document.querySelector('input').checked")=="true", "restore site settings and report live duration");
                     Console.WriteLine("PASS uploader, duration, projected layer visibility, multi-part canvas timing and seek");
+                    core.Navigate("https://live.bilibili.com/123/");
+                    await WaitFor(core, "typeof window.mount==='function'", "live player");
+                    core.PostWebMessageAsJson("{\"projection\":true}");
+                    core.PostWebMessageAsJson(toggle);
+                    await Task.Delay(200); // Simulate live mounting controls after a pointer move.
+                    await core.ExecuteScriptAsync("mount()");
+                    await WaitFor(core, "clicks===1 && layer.hasAttribute('data-gg-projected')", "live shortcut on");
+                    await Task.Delay(650);
+                    Expect(await core.ExecuteScriptAsync("clicks===1")=="true", "startup defaults cannot undo shortcut");
+                    core.PostWebMessageAsJson(toggle);
+                    await WaitFor(core, "clicks===2 && !layer.hasAttribute('data-gg-projected')", "live shortcut off");
+                    // Some live players mount controls only briefly after a
+                    // mouse move. Restore the default in that short window.
+                    await core.ExecuteScriptAsync(@"controls.replaceChildren();
+                      v.addEventListener('mousemove',()=>{setTimeout(mount,30);
+                      setTimeout(()=>controls.replaceChildren(),350)}, {once:true});");
+                    core.PostWebMessageAsJson("{\"siteDanmaku\":true,\"siteSubtitles\":true,\"siteHighest\":false}");
+                    await WaitFor(core, "clicks===3 && layer.hasAttribute('data-gg-projected')", "temporary live switch");
+                    Console.WriteLine("PASS video and delayed live danmaku shortcut with independent projection");
                 }
                 finally { controller.Close(); }
             }
+        }
+
+        static async Task WaitFor(CoreWebView2 core, string expression, string name)
+        {
+            for (int i=0; i<30; i++)
+            {
+                if (await core.ExecuteScriptAsync(expression)=="true") return;
+                await Task.Delay(100);
+            }
+            throw new InvalidOperationException("PlayerTests: " + name);
         }
 
         static void Expect(bool ok, string name)

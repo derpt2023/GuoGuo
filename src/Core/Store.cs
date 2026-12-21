@@ -34,6 +34,13 @@ namespace GuoGuo
         public void Validate()
         {
             if (keys == null || gameMap == null || videoMap == null) throw new InvalidDataException("配置项缺失");
+            // Preserve custom bindings in older profiles, including aliases
+            // such as D8. Explicitly unbound actions stay unbound.
+            if (!keys.ContainsKey("chatToggle"))
+            {
+                keys["chatToggle"] = Hotkeys.Defaults["chatToggle"];
+                if (Hotkeys.Validate(keys) != null) keys["chatToggle"] = "";
+            }
             string problem = Hotkeys.Validate(keys);
             if (problem != null) throw new InvalidDataException(problem);
             gameMap.Validate(); videoMap.Validate();

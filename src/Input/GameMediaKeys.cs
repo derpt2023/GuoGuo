@@ -12,7 +12,8 @@ namespace GuoGuo
         private const int Hotkey = 0x0312, Input = 0xff;
         private const int NoRepeat = 0x4000;
         private readonly Func<IntPtr> target;
-        private readonly Action<int> trigger;
+        private readonly Action<string> trigger;
+        private readonly Dictionary<int,string> actions = new Dictionary<int,string>();
         private readonly HashSet<int> registered = new HashSet<int>();
         private readonly RawMediaKeys raw = new RawMediaKeys();
         private readonly Presses presses = new Presses();
@@ -27,9 +28,7 @@ namespace GuoGuo
         [DllImport("user32.dll")]
         private static extern int GetMessageTime();
 
-        internal GameMediaKeys(Func<IntPtr> target, Action toggle) : this(target, id => toggle()) { }
-
-        internal GameMediaKeys(Func<IntPtr> target, Action<int> trigger)
+        internal GameMediaKeys(Func<IntPtr> target, Action<string> trigger)
         {
             this.target = target;
             this.trigger = trigger;
@@ -56,8 +55,9 @@ namespace GuoGuo
             int count = 0;
             foreach (var chord in bindings)
             {
-                if (chord.Action != "toggle" || chord.Key <= 6) continue;
+                if (!MediaBindings.Handles(chord.Action) || chord.Key <= 6) continue;
                 int id = chord.Identity;
+                actions[id] = chord.Action;
                 raw.Bind(id);
                 count++;
                 if (chord.Key == (int)Keys.F12) continue; // Reserved for debuggers.
@@ -77,6 +77,7 @@ namespace GuoGuo
             if (listening) RawMediaKeys.Register(IntPtr.Zero);
             listening = false;
             raw.Reset();
+            actions.Clear();
             presses.Clear();
             foreach (int id in registered) UnregisterHotKey(Handle, id);
             registered.Clear();
@@ -91,7 +92,7 @@ namespace GuoGuo
 
         internal void Poll(Hotkeys.Chord chord)
         {
-            if (chord.Action == "toggle" && chord.Key > 6)
+            if (chord.Key > 6 && actions.ContainsKey(chord.Identity))
                 Dispatch(chord.Identity, Source.Poll, Environment.TickCount);
         }
 
@@ -118,13 +119,14 @@ namespace GuoGuo
 
         private void Dispatch(int id, Source source, int time)
         {
-            if (active == IntPtr.Zero) return;
+            string action;
+            if (active == IntPtr.Zero || !actions.TryGetValue(id, out action)) return;
             // Alt-Tab, player close or a text field may have changed focus
             // since this message was queued. Never act on a stale shortcut.
             if (target() != active) { Release(); return; }
             if (!presses.Accept(id, source, time)) { Log("duplicate " + source); return; }
-            Log("toggle " + source);
-            trigger(id);
+            Log(action + " " + source);
+            trigger(action);
         }
 
         internal enum Source { Raw = 1, Hotkey = 2, Poll = 4 }

@@ -10,12 +10,12 @@ using Microsoft.Win32.SafeHandles;
 
 // Version of the standalone IPC contract. Original playback-only receivers
 // have assembly version 0.0.0.0.
-[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("3.0.0.0")]
 
 namespace GuoGuo
 {
     // Standalone, optional playback receiver. No browser, storage, keystroke
-    // injection or command channel. Only two fixed event signals are allowed.
+    // injection or command channel. Only three fixed event signals are allowed.
     internal static class PlaybackKeys
     {
         private const uint Synchronize = 0x00100000, WaitTimeout = 258;
@@ -30,34 +30,11 @@ namespace GuoGuo
             return Int32.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
         }
 
-        // Two comma-separated groups: playback and immersive. Either group
-        // can be empty when the action has only mouse or controller bindings.
-        private static List<Hotkeys.Chord> Bindings(string text, out HashSet<int> modes)
+        private static EventWaitHandle Signal(string prefix, List<Hotkeys.Chord> bindings, string action)
         {
-            modes = new HashSet<int>();
-            if (String.IsNullOrEmpty(text) || text.Length > 1025) return null;
-            var groups = text.Split(':');
-            if (groups.Length > 2) return null; // A legacy launcher sends just playback.
-            var bindings = new List<Hotkeys.Chord>();
-            var seen = new HashSet<int>();
-            for (int group = 0; group < groups.Length; group++)
-            {
-                if (groups[group].Length > 512) return null;
-                if (groups[group].Length == 0) continue;
-                foreach (string part in groups[group].Split(','))
-                {
-                    int id;
-                    if (!Number(part, out id) || id < 0 || id > 0x7ff || !seen.Add(id)) return null;
-                    int key = id & 255;
-                    if (key <= 6) return null;
-                    var chord = Hotkeys.Chord.Parse("toggle", ((Keys)key).ToString());
-                    if (chord == null || chord.Key != key) return null;
-                    chord.Modifiers = id >> 8;
-                    bindings.Add(chord);
-                    if (group == 1) modes.Add(id);
-                }
-            }
-            return bindings.Count == 0 ? null : bindings;
+            // A legacy launcher creates only the events it supports.
+            return bindings.Exists(c => c.Action == action) ?
+                EventWaitHandle.OpenExisting(prefix + action, EventWaitHandleRights.Modify) : null;
         }
 
         private static IntPtr Game()
@@ -69,20 +46,25 @@ namespace GuoGuo
             return game != IntPtr.Zero && !GameWindow.EditingInGame(game) ? game : IntPtr.Zero;
         }
 
-        private static void Run(SafeWaitHandle parent, string prefix, List<Hotkeys.Chord> bindings, HashSet<int> modes)
+        private static void Run(SafeWaitHandle parent, string prefix, List<Hotkeys.Chord> bindings)
         {
             using (var active = EventWaitHandle.OpenExisting(prefix + "active", EventWaitHandleRights.Synchronize))
             using (var stop = EventWaitHandle.OpenExisting(prefix + "stop", EventWaitHandleRights.Synchronize))
             using (var ready = EventWaitHandle.OpenExisting(prefix + "ready", EventWaitHandleRights.Modify))
-            using (var toggle = EventWaitHandle.OpenExisting(prefix + "toggle", EventWaitHandleRights.Modify))
-            using (var immersive = modes.Count == 0 ? null :
-                EventWaitHandle.OpenExisting(prefix + "immersive", EventWaitHandleRights.Modify))
+            using (var toggle = Signal(prefix,bindings,"toggle"))
+            using (var immersive = Signal(prefix,bindings,"immersive"))
+            using (var chatToggle = Signal(prefix,bindings,"chatToggle"))
             using (var timer = new System.Windows.Forms.Timer { Interval = 25 })
             {
                 Func<bool> ended = () => stop.WaitOne(0) || WaitForSingleObject(parent, 0) != WaitTimeout;
                 if (ended()) return;
                 Func<IntPtr> target = () => !ended() && active.WaitOne(0) ? Game() : IntPtr.Zero;
-                using (var media = new GameMediaKeys(target, id => (modes.Contains(id) ? immersive : toggle).Set()))
+                using (var media = new GameMediaKeys(target, action =>
+                {
+                    if (action == "toggle") toggle.Set();
+                    if (action == "immersive") immersive.Set();
+                    if (action == "chatToggle") chatToggle.Set();
+                }))
                 {
                     IntPtr previous = IntPtr.Zero;
                     timer.Tick += delegate
@@ -113,8 +95,7 @@ namespace GuoGuo
             Guid session;
             if (args.Length != 3 || !Number(args[0], out pid) || pid <= 0 || args[1].Length != 32 ||
                 !Guid.TryParseExact(args[1], "N", out session) || session == Guid.Empty) return 2;
-            HashSet<int> modes;
-            var bindings = Bindings(args[2], out modes);
+            var bindings = MediaBindings.Decode(args[2]);
             if (bindings == null) return 2;
             try
             {
@@ -123,7 +104,7 @@ namespace GuoGuo
                 using (var parent = OpenProcess(Synchronize, false, pid))
                 {
                     if (parent.IsInvalid) return 3;
-                    Run(parent, @"Local\GuoGuo-" + args[1] + "-", bindings, modes);
+                    Run(parent, @"Local\GuoGuo-" + args[1] + "-", bindings);
                     return 0;
                 }
             }

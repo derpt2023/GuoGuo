@@ -236,33 +236,39 @@
     }
   }
 
-  // Live unmounts its controls while idle. Cache the last observed label,
-  // invalidating it immediately on a control click or room change.
+  // Live unmounts its controls while idle. Cache the observed state and
+  // ignore the previous tooltip while a click is being applied.
   const show = (el, type) => el?.dispatchEvent(new MouseEvent(type, { bubbles: true }));
-  let liveEnabled, liveControl, nextProbe = 0;
+  const liveTip = (node) => trim(node.querySelector('.tip')?.textContent);
+  const isChatTip = (text) => /^(开启|打开|关闭)弹幕$/.test(text);
+  let liveEnabled, liveControl, nextProbe = 0, switchUntil = 0;
   function liveSwitch(controls, probe) {
     const toggles = controls.querySelectorAll('.right-area .tip-wrap');
     if (probe) for (const node of toggles) show(node, 'mouseenter');
-    const control = [...toggles].find((node) => /^(开启|打开|关闭)弹幕$/.test(trim(node.querySelector('.tip')?.textContent)));
+    const control = [...toggles].find((node) => isChatTip(liveTip(node)));
     if (!control) return;
     liveControl = control;
-    liveEnabled = trim(control.querySelector('.tip').textContent) === '关闭弹幕';
+    liveEnabled = liveTip(control) === '关闭弹幕';
     if (probe) for (const node of toggles) show(node, 'mouseleave');
     return control;
   }
 
-  function applyLivePreferences() {
+  function applyLivePreferences(request = pending, attempt = 0) {
+    if (request !== pending || (!request.dm && !request.quality) ||
+        mediaAddress !== currentPart() || !video?.isConnected) return;
     show(video, 'mousemove');
     const controls = video.closest('.live-player-mounter')?.querySelector('.live-web-player-controller');
-    if (!controls) return;
     if (pending.dm) {
-      const control = liveSwitch(controls, true);
-      if (control) {
-        if (liveEnabled !== preferences.danmaku) control.querySelector('.icon')?.click();
+      const icon = controls && liveSwitch(controls, true)?.querySelector('.icon');
+      if (icon) {
         pending.dm = false;
+        if (liveEnabled !== preferences.danmaku) icon.click();
+      } else if (attempt < 3) {
+        // Controls may mount and disappear between two 500 ms preference ticks.
+        setTimeout(() => applyLivePreferences(request, attempt + 1), 100);
       }
     }
-    if (pending.quality) {
+    if (controls && pending.quality) {
       const menu = controls.querySelector('.quality-wrap');
       show(menu, 'mouseenter');
       const best = [...controls.querySelectorAll('.quality-wrap .list-it')].find((item) =>
@@ -272,6 +278,44 @@
       pending.quality = false;
       show(menu, 'mouseleave');
     }
+  }
+
+  // Toggle the current site's switch, not the launcher's startup preference.
+  // A live player may mount the controller only after a mousemove. Retry the
+  // lookup, never the click, and cancel a pending pair of opposite requests.
+  let switchRetry;
+  function toggleChat(part = currentPart(), attempt = 0) {
+    if (!attempt && switchRetry) {
+      clearTimeout(switchRetry);
+      switchRetry = null;
+      return;
+    }
+    switchRetry = null;
+    if (part !== currentPart()) return;
+    if (!videoId() && !room()) return send({ kind: 'chatUnavailable' });
+    if (pending) pending.dm = false;
+    if (!video?.isConnected) detect();
+    if (live) {
+      show(video, 'mousemove');
+      const controls = video?.closest('.live-player-mounter')?.querySelector('.live-web-player-controller');
+      const icon = controls && performance.now() >= switchUntil && liveSwitch(controls, true)?.querySelector('.icon');
+      if (icon) {
+        const enabled = !liveEnabled;
+        icon.click();
+        send({ kind: 'chatSwitched', enabled });
+        return;
+      }
+    } else {
+      const dm = videoSwitch(video?.closest('.bpx-player-container,.bilibili-player'));
+      if (dm && !dm.disabled) {
+        dm.click();
+        syncChat();
+        send({ kind: 'chatSwitched', enabled: dm.checked });
+        return;
+      }
+    }
+    if (attempt < 15) switchRetry = setTimeout(() => toggleChat(part, attempt + 1), 100);
+    else send({ kind: 'chatUnavailable' });
   }
 
   function activeText() {
@@ -376,6 +420,7 @@
     if (!local && typeof data.siteDanmaku === 'boolean') {
       configurePlayback(data.siteDanmaku, data.siteHighest, data.siteSubtitles);
     }
+    if (data.action === 'chatToggle') return toggleChat();
     if (!video) { stopChat(); return; }
     if (data.action) transportRevision++;
     switch (data.action) {
@@ -421,6 +466,7 @@
       const dm = videoSwitch(box);
       return dm?.checked === true && !dm.disabled;
     }
+    if (performance.now() < switchUntil) return liveEnabled === true;
     const controls = box.querySelector('.live-web-player-controller');
     const probe = liveEnabled === undefined && performance.now() >= nextProbe;
     if (probe) {
@@ -588,9 +634,13 @@
   }, true);
   if (live) document.addEventListener('click', (event) => {
     const toggle = event.target.closest?.('.live-web-player-controller .right-area .tip-wrap');
-    if (!toggle || (toggle !== liveControl && liveControl?.isConnected)) return;
-    liveEnabled = undefined;
-    nextProbe = performance.now() + 180;
+    if (!toggle) return;
+    const tip = liveTip(toggle);
+    if (toggle !== liveControl && !isChatTip(tip)) return;
+    if (pending) pending.dm = false;
+    const previous = isChatTip(tip) ? tip === '关闭弹幕' : liveEnabled;
+    liveEnabled = previous === undefined ? undefined : !previous;
+    nextProbe = switchUntil = performance.now() + 350;
     stopChat();
   }, true);
 

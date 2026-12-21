@@ -8,12 +8,12 @@ using Timer = System.Windows.Forms.Timer;
 namespace GuoGuo
 {
     // Only the keyboard listener needs to match an elevated game's privileges.
-    // Only two fixed notifications can reach the launcher. The browser and
+    // Only three fixed notifications can reach the launcher. The browser and
     // all file access remain at the launcher's original integrity level.
     internal sealed class GameKeySession : IDisposable
     {
         readonly Timer timer = new Timer { Interval = 25 };
-        readonly EventWaitHandle active, stop, ready, toggle, immersive;
+        readonly EventWaitHandle active, stop, ready, toggle, immersive, chatToggle;
         readonly Func<bool> hasPlayer;
         readonly Action<string> shortcut;
         readonly Action<bool> changed;
@@ -22,7 +22,7 @@ namespace GuoGuo
         Process child;
         bool enabled, disposed;
         internal bool Ready { get; private set; }
-        internal bool HandlesImmersive { get; private set; }
+        internal int ReceiverVersion { get; private set; }
         internal string Bindings { get; private set; }
 
         internal GameKeySession(Func<bool> hasPlayer, Action<string> shortcut, Action<bool> changed)
@@ -35,6 +35,7 @@ namespace GuoGuo
             ready = NewEvent("ready");
             toggle = NewEvent("toggle", EventResetMode.AutoReset);
             immersive = NewEvent("immersive", EventResetMode.AutoReset);
+            chatToggle = NewEvent("chatToggle", EventResetMode.AutoReset);
             timer.Tick += Tick;
         }
 
@@ -45,20 +46,16 @@ namespace GuoGuo
 
         internal void Start(string bindings)
         {
-            if (String.IsNullOrEmpty(bindings)) throw new InvalidOperationException("请先为播放或沉浸穿透设置键盘快捷键");
+            if (String.IsNullOrEmpty(bindings)) throw new InvalidOperationException("请先为播放、沉浸或小窗弹幕设置键盘快捷键");
             Bindings = bindings;
             var folder = AppDomain.CurrentDomain.BaseDirectory;
             var exe = Path.Combine(folder, "GuoGuo.Keys.exe");
             if (!File.Exists(exe)) throw new FileNotFoundException("缺少 GuoGuo.Keys.exe，请完整解压锅锅");
-            // Read metadata without loading privileged receiver code. Older
-            // receivers understand only the first group; keep immersive local.
-            HandlesImmersive = System.Reflection.AssemblyName.GetAssemblyName(exe).Version.Major >= 2;
-            if (!HandlesImmersive)
-            {
-                bindings = bindings.Split(':')[0];
-                if (bindings.Length == 0)
-                    throw new InvalidOperationException("该热键组件仅支持播放，请使用随锅锅提供的 GuoGuo.Keys.exe");
-            }
+            // Original receivers used version zero and supported only playback.
+            ReceiverVersion = Math.Max(1, System.Reflection.AssemblyName.GetAssemblyName(exe).Version.Major);
+            bindings = MediaBindings.ForVersion(bindings,ReceiverVersion);
+            if (bindings.Length == 0)
+                throw new InvalidOperationException("该组件不支持当前绑定，请使用随锅锅提供的 GuoGuo.Keys.exe");
             using (var parent = Process.GetCurrentProcess())
             {
                 var args = parent.Id + " " + prefix.Substring(prefix.Length - 33, 32) + " " + bindings;
@@ -89,10 +86,11 @@ namespace GuoGuo
                 if (enabled) active.Set();
                 else active.Reset();
             }
-            bool play = toggle.WaitOne(0), mode = immersive.WaitOne(0);
-            if (!enabled || (!play && !mode) || GameWindow.ForegroundBounds().IsEmpty) return;
+            bool play = toggle.WaitOne(0), mode = immersive.WaitOne(0), chat = chatToggle.WaitOne(0);
+            if (!enabled || (!play && !mode && !chat) || GameWindow.ForegroundBounds().IsEmpty) return;
             if (play) shortcut("toggle");
             if (mode && !disposed) shortcut("immersive");
+            if (chat && !disposed) shortcut("chatToggle");
         }
 
         public void Dispose()
@@ -105,6 +103,7 @@ namespace GuoGuo
             ready.Dispose();
             toggle.Dispose();
             immersive.Dispose();
+            chatToggle.Dispose();
             active.Dispose();
             if (child != null) child.Dispose();
         }
@@ -118,7 +117,7 @@ namespace GuoGuo
         {
             if (gameKeys != null) gameKeys.Dispose();
             gameKeys = null;
-            if (hotkeys != null) hotkeys.ExternalPlayback = hotkeys.ExternalImmersive = false;
+            if (hotkeys != null) hotkeys.ReceiverVersion = 0;
         }
 
         void SwitchGameKeys()
@@ -131,8 +130,7 @@ namespace GuoGuo
                 {
                     if (online)
                     {
-                        hotkeys.ExternalPlayback = true;
-                        hotkeys.ExternalImmersive = gameKeys.HandlesImmersive;
+                        hotkeys.ReceiverVersion = gameKeys.ReceiverVersion;
                     }
                     else { StopGameKeys(); Notice("游戏热键组件已退出"); }
                     WriteTrace("game component ready=" + online);

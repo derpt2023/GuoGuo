@@ -27,6 +27,7 @@ const keyNames = {
   back: '快退',
   forward: '快进',
   speed: '切换倍速',
+  chatToggle: '小窗弹幕',
   visibility: '显示 / 隐藏',
   immersive: '沉浸模式',
   dialog: '自动对话',
@@ -363,8 +364,8 @@ function keys() {
       '游戏内快捷键',
       row(
         '管理员模式游戏',
-        data.gameKeys ? '独立热键组件正在运行。退出锅锅或更改播放、沉浸键时会自动关闭。' :
-          '原神以管理员身份运行时，可让独立组件接收播放和沉浸键。需在 Windows 中确认，仅本次运行有效。',
+        data.gameKeys ? '独立热键组件正在运行。退出锅锅或更改播放、沉浸、小窗弹幕键时会自动关闭。' :
+          '原神以管理员身份运行时，可让独立组件接收播放、沉浸和小窗弹幕键。需在 Windows 中确认，仅本次运行有效。',
         btn('gameKeys', data.gameKeys ? '关闭组件' : '启用游戏热键', '', data.gameKeys ? 'ghost' : 'primary')
       )
     ) +
@@ -392,7 +393,7 @@ function keys() {
       '生效范围',
       option('global', '在其他应用中启用', '默认仅在游戏或浮窗处于前台时响应。紧急停止始终可用。')
     ) +
-    '<div class="note">多组按键用逗号分隔。支持 Ctrl、Shift、Alt 组合键、鼠标侧键 X1 / X2 及 Pad:LB+A 等 XInput 手柄组合。留空可禁用单项，请保留紧急停止。游戏在前台时，播放键可能被 Windows 热键占用，建议避开游戏常用键。</div>'
+    '<div class="note">小窗弹幕键切换当前 B 站视频或直播的弹幕，不更改投射或默认偏好。多组按键用逗号分隔。支持 Ctrl、Shift、Alt 组合键、鼠标侧键 X1 / X2 及 Pad:LB+A 等 XInput 手柄组合。留空可禁用单项，请保留紧急停止。建议避开游戏常用键。</div>'
   );
 }
 function settings() {

@@ -151,6 +151,13 @@ namespace GuoGuo
                 case "mutedStart":
                     Alert("已静音播放，点击扬声器图标开启声音");
                     break;
+                case "chatSwitched":
+                    Alert(!data.enabled ? "已关闭 B 站弹幕" :
+                        projection ? "已开启弹幕 · 投射到游戏" : "已开启小窗弹幕");
+                    break;
+                case "chatUnavailable":
+                    Alert("未找到弹幕开关，请等待 B 站播放器加载");
+                    break;
                 case "author":
                     if (AuthorAvatar != null && authorPage != null && AuthorPage(e.Source) == authorPage)
                         LoadAuthor(data.text);
@@ -223,6 +230,11 @@ namespace GuoGuo
         {
             switch (action)
             {
+                case "chatToggle":
+                    if (target == null || target.IsFile) Alert("小窗弹幕仅适用于 B 站视频和直播");
+                    else if (!ready) Alert("请等待 B 站播放器加载");
+                    else Post(new { action });
+                    break;
                 case "toggle": case "play": case "pause": case "back": case "forward": case "speed": case "mute":
                     Post(new { action });
                     break;

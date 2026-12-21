@@ -22,6 +22,7 @@ namespace GuoGuo
                     GameMediaKeys.NativeModifiers(4) == 1 && GameMediaKeys.NativeModifiers(7) == 7,
                     "Win32 modifier order");
             CheckMediaKeys();
+            CheckChatBindings();
             CheckRawKeys();
             CheckPresses();
             defaults["toggle"] = "Ctrl+Alt+F6，X1, Pad:LT+RS";
@@ -55,6 +56,40 @@ namespace GuoGuo
 
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr id, IntPtr detail);
+
+        private static void CheckChatBindings()
+        {
+            var defaults = Hotkeys.Defaults;
+            Require(defaults["chatToggle"] == "8", "chat shortcut");
+            defaults.Remove("chatToggle");
+            var legacy = Store.ParseLibrary(Store.Json.Serialize(new { prefs = new { keys = defaults } }));
+            Require(legacy.prefs.keys["chatToggle"] == "8", "add chat shortcut to an older library");
+            defaults["mute"] = "D8";
+            legacy = Store.ParseLibrary(Store.Json.Serialize(new { prefs = new { keys = defaults } }));
+            Require(legacy.prefs.keys["chatToggle"] == "" && legacy.prefs.keys["mute"] == "D8",
+                "do not replace an existing custom binding");
+            legacy.prefs.keys["mute"] = "Ctrl+M";
+            legacy.prefs.Validate();
+            Require(legacy.prefs.keys["chatToggle"] == "", "do not restore disabled chat key");
+
+            var chords = new List<Hotkeys.Chord> {
+                Hotkeys.Chord.Parse("chatToggle","8"), Hotkeys.Chord.Parse("chatToggle","Ctrl+8"),
+                Hotkeys.Chord.Parse("toggle","~"), Hotkeys.Chord.Parse("immersive","0"),
+                Hotkeys.Chord.Parse("chatToggle","Pad:LB+RS"), Hotkeys.Chord.Parse("mute","Ctrl+M")
+            };
+            string encoded = MediaBindings.Encode(chords);
+            Require(encoded == "192:48:56,312", "keyboard-only media bindings");
+            Require(MediaBindings.ForVersion(encoded,0) == "192" &&
+                MediaBindings.ForVersion(encoded,2) == "192:48" && MediaBindings.ForVersion(encoded,3) == encoded,
+                "older receiver compatibility");
+            var decoded = MediaBindings.Decode(encoded);
+            Require(decoded.Count == 4 && decoded[0].Action == "toggle" && decoded[1].Action == "immersive" &&
+                decoded[2].Action == "chatToggle" && decoded[3].Modifiers == 1, "decode chat and modifiers");
+            Require(MediaBindings.Decode("::56")[0].Action == "chatToggle" &&
+                MediaBindings.ForVersion("::56",2) == "", "chat-only keyboard configuration");
+            foreach (string bad in new[] { "192::192", "192:48:56:42", "192::5", "1", "192::xyz", "::" })
+                Require(MediaBindings.Decode(bad) == null, "invalid media binding " + bad);
+        }
 
         private static void CheckRawKeys()
         {
@@ -118,17 +153,24 @@ namespace GuoGuo
         private static void CheckMediaKeys()
         {
             var key = Hotkeys.Chord.Parse("toggle", "Ctrl+Alt+Shift+F22");
+            var chat = Hotkeys.Chord.Parse("chatToggle", "Ctrl+Alt+Shift+F21");
             var bindings = new List<Hotkeys.Chord>
             {
-                key, Hotkeys.Chord.Parse("toggle", "X1"), Hotkeys.Chord.Parse("dialog", "-")
+                key, Hotkeys.Chord.Parse("toggle", "X1"), Hotkeys.Chord.Parse("dialog", "-"), chat
             };
             IntPtr target = new IntPtr(42);
-            int count = 0, fallback = 0;
-            using (var a = new GameMediaKeys(() => target, () => count++))
-            using (var b = new GameMediaKeys(() => target, () => fallback++))
+            int count = 0, fallback = 0, chats = 0;
+            using (var a = new GameMediaKeys(() => target, action => {
+                if (action == "chatToggle") chats++; else count++;
+            }))
+            using (var b = new GameMediaKeys(() => target, action => fallback++))
             {
                 a.Sync(target, bindings);
                 Require(!a.Owns(bindings[1]) && !a.Owns(bindings[2]), "only playback keys registered");
+                if (a.Owns(chat))
+                    SendMessage(a.Handle, 0x0312, (IntPtr)chat.Identity, new IntPtr((chat.Key << 16) | 7));
+                else a.Poll(chat);
+                Require(chats == 1 && count == 0, "chat shortcut independent of playback");
                 if (!a.Owns(key))
                 {
                     Console.WriteLine("Test hotkey occupied, using polling fallback");

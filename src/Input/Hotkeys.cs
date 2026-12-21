@@ -15,29 +15,14 @@ namespace GuoGuo
         private readonly GameMediaKeys media;
         private readonly Controllers controllers = new Controllers();
         private List<Chord> chords = new List<Chord>();
-        private bool hasPad, hasToggle, prime;
-        private bool externalPlayback;
-        internal bool ExternalPlayback
+        private bool hasPad, hasMedia, prime;
+        private int receiverVersion;
+        internal int ReceiverVersion
         {
-            get { return externalPlayback; }
-            set { if (value) media.Release(); externalPlayback = value; }
+            get { return receiverVersion; }
+            set { if (value > 0) media.Release(); receiverVersion = value; }
         }
-        internal bool ExternalImmersive { get; set; }
-        internal string PlaybackBindings
-        {
-            get
-            {
-                string playback = KeyboardBindings("toggle");
-                string immersive = KeyboardBindings("immersive");
-                return playback.Length + immersive.Length == 0 ? "" : playback + ":" + immersive;
-            }
-        }
-
-        private string KeyboardBindings(string action)
-        {
-            return String.Join(",", chords.FindAll(c => c.Action == action && c.Key > 6)
-                .ConvertAll(c => c.Identity.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        }
+        internal string PlaybackBindings { get { return MediaBindings.Encode(chords); } }
 
         public static Dictionary<string, string> Defaults
         {
@@ -49,6 +34,7 @@ namespace GuoGuo
                     { "back",       "5, Pad:LB+Left" },
                     { "forward",    "6, Pad:LB+Right" },
                     { "speed",      "=, Pad:LB+Up" },
+                    { "chatToggle", "8" },
                     { "visibility", "9, X2, Pad:LB+Y" },
                     { "immersive",  "0, Pad:LB+X" },
                     { "dialog",     "-, Pad:LB+Down" },
@@ -66,7 +52,7 @@ namespace GuoGuo
             if (hasPlayer == null) throw new ArgumentNullException("hasPlayer");
             this.callback = callback;
             this.hasPlayer = hasPlayer;
-            media = new GameMediaKeys(GameTarget, () => callback("toggle"));
+            media = new GameMediaKeys(GameTarget, callback);
             Configure(Defaults);
             timer.Tick += Poll;
             timer.Start();
@@ -93,7 +79,7 @@ namespace GuoGuo
             media.Release();
             chords = parsed;
             hasPad = chords.Exists(c => c.Pad != 0);
-            hasToggle = chords.Exists(c => c.Action == "toggle" && c.Key != 0);
+            hasMedia = chords.Exists(c => MediaBindings.Handles(c.Action) && c.Key != 0);
             // The same physical key can be pressed alone or with Shift (e.g.
             // while sprinting). Explicitly bound Shift+grave always wins.
             if (chords.Exists(c => c.Action == "toggle" && c.Key == 192 && c.Modifiers == 0) &&
@@ -104,7 +90,7 @@ namespace GuoGuo
 
         private IntPtr GameTarget()
         {
-            if (ExternalPlayback || !hasToggle || !hasPlayer()) return IntPtr.Zero;
+            if (ReceiverVersion > 0 || !hasMedia || !hasPlayer()) return IntPtr.Zero;
             System.Drawing.Rectangle bounds;
             bool starRail;
             IntPtr game = GameWindow.ForegroundGame(out bounds, out starRail);
@@ -165,13 +151,12 @@ namespace GuoGuo
             bool armed = !prime;
             prime = false;
             if (!armed || pending == null) return;
-            bool external = pending.Action == "toggle" && ExternalPlayback ||
-                            pending.Action == "immersive" && ExternalImmersive;
-            if (external && pending.Key > 6 && !GameWindow.ForegroundBounds().IsEmpty) return;
-            if (pending.Action == "toggle" && game != IntPtr.Zero && pending.Key > 6)
+            if (MediaBindings.Handles(pending.Action, ReceiverVersion) && pending.Key > 6 &&
+                !GameWindow.ForegroundBounds().IsEmpty) return;
+            bool mediaKey = game != IntPtr.Zero && MediaBindings.Handles(pending.Action);
+            if (mediaKey && pending.Key > 6)
                 media.Poll(pending);
-            else if (pending.Action == "stop" || (pending.Action == "toggle" && game != IntPtr.Zero)
-                || !GameWindow.HasTextCaret())
+            else if (pending.Action == "stop" || mediaKey || !GameWindow.HasTextCaret())
                 callback(pending.Action);
         }
 
