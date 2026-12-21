@@ -1,7 +1,7 @@
 锅锅 GuoGuo 0.2.5
 
-适用 Windows 10 / 11，需要 .NET Framework 4.8 或更高版本和 Microsoft Edge WebView2 运行时。
-完整解压后双击 GuoGuo.exe，保留同目录下的 UI 文件夹和 DLL 文件。
+适用 Windows 10 / 11，需要 .NET Framework 4.8 或更高版本和 Microsoft Edge WebView2 运行时。Windows on Arm 需原生 .NET Framework 4.8.1。
+完整解压到可写目录后双击 GuoGuo.exe，保留同目录下的 GuoGuo.Keys.exe、UI 文件夹和 DLL 文件。
 
 第一次跑图
 
@@ -59,6 +59,7 @@ Ctrl + Shift + F12  停止自动对话、暂停视频并退出穿透
 锅锅默认在启动时检查更新。到「偏好设置 → 软件更新」可关闭自动检查或手动检查。发现新版后，点「下载并更新」并确认。锅锅会下载对应架构的便携包，校验通过后关闭浮窗，在原目录更新并重新启动。攻略库、偏好设置和地图保留。
 
 如需手动下载，请访问 https://github.com/derpt2023/GuoGuo/releases/latest
+手动更新时，请先退出锅锅，将完整便携包解压到原目录，确保 GuoGuo.exe 和 GuoGuo.Keys.exe 一起更新。可对照同一发行版的 SHA256SUMS.txt 校验便携包。
 
 本地数据
 

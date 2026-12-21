@@ -42,19 +42,21 @@
 
 ## 下载
 
-当前正式版为 **v0.2.4**。如需体验分 P 续播、徽章不透明度调节、新版自动对话和支持全部十项快捷键的游戏热键组件，请[从源码构建 v0.2.5](#从源码构建)。
+[**正式版 v0.2.5**](https://github.com/derpt2023/GuoGuo/releases/tag/v0.2.5) 会记住上次播放的分 P 和进度，支持调节主播徽章不透明度，也能自动继续原神的黑底旁白。游戏热键组件现已支持全部十项快捷键，可随锅锅启动。
 
 | 便携包 | 适用环境 |
 | --- | --- |
-| [`GuoGuo_0.2.4_windows-x64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.4/GuoGuo_0.2.4_windows-x64.zip) | 推荐给大多数 Intel 和 AMD 电脑 |
-| [`GuoGuo_0.2.4_windows-x86.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.4/GuoGuo_0.2.4_windows-x86.zip) | 32 位 Windows 或需要运行 32 位程序的电脑 |
-| [`GuoGuo_0.2.4_windows-arm64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.4/GuoGuo_0.2.4_windows-arm64.zip) | Windows on Arm，需原生 .NET Framework 4.8.1，待实机验证 |
+| [`GuoGuo_0.2.5_windows-x64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-x64.zip) | 推荐给大多数 Intel 和 AMD 电脑 |
+| [`GuoGuo_0.2.5_windows-x86.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-x86.zip) | 32 位 Windows 或需要运行 32 位程序的电脑 |
+| [`GuoGuo_0.2.5_windows-arm64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-arm64.zip) | Windows on Arm，需原生 .NET Framework 4.8.1，待实机验证 |
 
-需要 Windows 10 / 11、.NET Framework 4.8 或更高版本和 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。以上程序尚未签名。请从 [GitHub Releases](https://github.com/derpt2023/GuoGuo/releases) 下载，手动校验时可对照 [SHA256SUMS.txt](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.4/SHA256SUMS.txt)。
+需要 Windows 10 / 11、.NET Framework 4.8 或更高版本和 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。以上程序尚未签名。请从 [GitHub Releases](https://github.com/derpt2023/GuoGuo/releases) 下载，手动校验时可对照 [SHA256SUMS.txt](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/SHA256SUMS.txt)。
 
 ### 软件更新
 
 锅锅默认在启动时查询 GitHub 上的最新正式版。在 **偏好设置 → 软件更新** 可以关闭自动检查，或随时点 **检查更新**。有新版时，点 **下载并更新** 并确认。锅锅会下载与当前程序架构相同的便携包，核对 SHA-256，校验通过后退出，在原目录更新并重新启动。攻略库、偏好设置和地图都会保留。
+
+使用 v0.2.4 的玩家可直接在锅锅内更新。从更早版本升级或手动更新时，请先退出锅锅，将完整便携包解压到原目录，确保 `GuoGuo.exe` 和 `GuoGuo.Keys.exe` 一起更新。
 
 ## 快速开始
 

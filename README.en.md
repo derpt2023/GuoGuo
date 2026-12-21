@@ -42,19 +42,21 @@ Follow video guides in Genshin Impact. A minimap arc shows the route heading, an
 
 ## Download
 
-The latest release is **v0.2.4**. [Build v0.2.5 from source](#build-from-source) to try resuming multipart videos, adjustable badge opacity, updated dialogue assistance and support for all ten shortcuts in the game hotkey component.
+[**GuoGuo v0.2.5**](https://github.com/derpt2023/GuoGuo/releases/tag/v0.2.5) resumes multipart videos at the saved part and position, lets you adjust guide badge opacity and can advance past black narration screens in Genshin Impact. The game hotkey component now supports all ten shortcuts and can start with GuoGuo.
 
 | Portable archive | Target |
 | --- | --- |
-| [`GuoGuo_0.2.4_windows-x64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.4/GuoGuo_0.2.4_windows-x64.zip) | Recommended for most Intel and AMD PCs |
-| [`GuoGuo_0.2.4_windows-x86.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.4/GuoGuo_0.2.4_windows-x86.zip) | 32-bit Windows and PCs that require a 32-bit application |
-| [`GuoGuo_0.2.4_windows-arm64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.4/GuoGuo_0.2.4_windows-arm64.zip) | Windows on Arm with native .NET Framework 4.8.1, pending hardware validation |
+| [`GuoGuo_0.2.5_windows-x64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-x64.zip) | Recommended for most Intel and AMD PCs |
+| [`GuoGuo_0.2.5_windows-x86.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-x86.zip) | 32-bit Windows and PCs that require a 32-bit application |
+| [`GuoGuo_0.2.5_windows-arm64.zip`](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/GuoGuo_0.2.5_windows-arm64.zip) | Windows on Arm with native .NET Framework 4.8.1, pending hardware validation |
 
-You need Windows 10 or 11, .NET Framework 4.8 or newer, and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The Windows binaries are unsigned. Download them from [GitHub Releases](https://github.com/derpt2023/GuoGuo/releases) and use [SHA256SUMS.txt](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.4/SHA256SUMS.txt) to verify the archive manually.
+You need Windows 10 or 11, .NET Framework 4.8 or newer, and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The Windows binaries are unsigned. Download them from [GitHub Releases](https://github.com/derpt2023/GuoGuo/releases) and use [SHA256SUMS.txt](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.5/SHA256SUMS.txt) to verify the archive manually.
 
 ### In-app updates
 
 GuoGuo checks GitHub for the latest stable release at startup by default. Under **偏好设置 → 软件更新**, disable automatic checks or click **检查更新** to check manually. When an update is available, click **下载并更新** and confirm. GuoGuo downloads the archive for your installed architecture, verifies its SHA-256 digest, exits, updates in place and restarts. Your library, preferences and maps stay in place.
+
+If you use v0.2.4, you can update directly in the app. For earlier versions or manual updates, exit GuoGuo and extract the entire archive to the original folder so that `GuoGuo.exe` and `GuoGuo.Keys.exe` are updated together.
 
 ## Quick start
 
