@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="src/UI/logo.svg" alt="GuoGuo" width="100">
+<img src="src/UI/logo.svg" alt="GuoGuo" width="76">
 
 # GuoGuo
 
-Follow video guides in Genshin Impact. A minimap arc shows the route heading, an avatar marks the guide’s position, and combat cues pause playback.
+**Follow video guides while playing Genshin Impact.** GuoGuo is an unofficial Windows companion that plays Bilibili videos, livestreams and local files in a floating window.
 
 [![Release](https://img.shields.io/github/v/release/derpt2023/GuoGuo?sort=semver&style=flat-square&labelColor=203139&color=00977b)](https://github.com/derpt2023/GuoGuo/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2384cf?style=flat-square&labelColor=203139)](https://github.com/derpt2023/GuoGuo/releases)
@@ -12,37 +12,97 @@ Follow video guides in Genshin Impact. A minimap arc shows the route heading, an
 
 [简体中文](README.md) | English
 
-[Download](#download) · [Quick start](#quick-start) · [Shortcuts](#default-shortcuts) · [Docs](#documentation) · [Releases](https://github.com/derpt2023/GuoGuo/releases)
+[**Download for Windows x64**](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.6/GuoGuo_0.2.6_windows-x64.zip) · [Other builds](#download) · [Quick start](#quick-start) · [Features](#features) · [Shortcuts](#default-shortcuts) · [Docs](#documentation)
 
 </div>
 
-<img src="docs/assets/home.png" alt="GuoGuo launcher with Bilibili sign-in and video controls" width="900">
+<img src="docs/assets/guide.en.png" alt="Illustration of the minimap arc pointing northeast, the guide badge indicating a position about 6 m to your right, and playback pausing on the Chinese caption 清怪." width="960">
+
+**The arc shows which way the guide is facing. The avatar shows where they are.** In this example, the guide is about 6 m to your right and facing northeast. Follow the avatar to catch up, then use the arc to stay on course.
+
+## Quick start
+
+The app uses Simplified Chinese. The labels below match the buttons on screen.
+
+1. **Extract the [entire archive](#download)** to a writable folder and run `GuoGuo.exe`. Keep `GuoGuo.Keys.exe`, the `UI` folder and the DLLs together.
+2. **Open a guide.** Paste a Bilibili link, BV code or livestream URL and click **开始跑图**. For a local file, click **本地视频**. H.264 MP4 works best.
+3. **Switch to Genshin Impact** and keep the player visible. Press <kbd>~</kbd> to pause or resume, <kbd>5</kbd> to go back five seconds and <kbd>0</kbd> to click through the player. Press <kbd>0</kbd> again to restore it.
+
+> [!TIP]
+> Try **跑图辅助 → 方向与雷达 → 投影预览** for an eight-second preview of the arc, guide badge and scrolling comments. You can try it before opening a video or starting the game.
+
+<img src="docs/assets/home.png" alt="GuoGuo home screen with a Bilibili link field, a local video button and six switches for gameplay features." width="900">
 
 ## Features
 
-### Watch a guide while playing
+### Direction indicator and guide radar
 
-- **Floating player** — Play Bilibili videos, livestreams and local files. Click or drag the progress bar below the title to seek in a video. Sign in before playing, bookmark a guide and resume later. GuoGuo enables available Chinese subtitles, turns off scrolling video comments and selects the highest quality available to your account by default.
-- **Immersive mode** — Press `0` for click-through at 24% of your normal opacity. Press it again to restore the window. You can also add a cutout around the pointer. Undock the window to let it jump to the opposite corner when the pointer enters.
-- **[Combat pause](docs/cues.md)** — By default, caption cues such as “暂停” (pause), “清怪” (clear enemies) and “镇守” (guard) immediately pause playback and dim the window. Under **跑图辅助 → 清怪暂停**, set up to 10 keywords and a delay of 0–60 seconds. You can restore the default keywords without changing the delay. Press `~` or your custom play key to resume and restore opacity.
-- **Comment overlay** — Press `8` to toggle comments for the current Bilibili video or livestream. With **弹幕投射** enabled, comments scroll only over the game. Each line passes behind the minimap, radar and player without changing lanes. Press `~` to pause the video and freeze comments in place. Press it again to resume scrolling from the same spot. Choose the top or bottom under **显示位置** and use **弹幕密度** to set the comment area to 5%–100% of the game window’s height (default 38%). Turn off **弹幕投射** to return comments to the player.
+- **Direction indicator** is on by default and needs no map download. A 30° arc around your minimap follows the character arrow in the video. Set both minimaps to north-up.
+- **Guide radar** is optional. Turn on **主播雷达** on the home screen. A pointer next to the avatar shows the guide’s position relative to you. At close range, ripples replace the pointer. Distance is horizontal. Check the map layer if you see **异层**. The badge hides when the distance rounds to 0 or 1 m.
+- **To find the guide farther away**, open **跑图辅助 → 方向与雷达 → 定位地图** and click **下载地图**. The maps take about 45 MB once installed and work offline without BetterGI. Without a full map, GuoGuo needs overlapping terrain on the two minimaps.
 
-<img src="docs/assets/player.png" alt="Playback controls and seek bar in the floating player" width="560">
+<details>
+<summary>Radar settings, map imports and minimap calibration</summary>
 
-### Follow the route
+For best results, use windowed or borderless mode at 1920 × 1080. Select **键鼠布局** for keyboard and mouse or **手柄布局** for a controller. GuoGuo looks for the minimap in the video automatically. If the video has black bars or the arc looks wrong, click **画面校准** and drag from the center of the video minimap to its edge.
 
-- **Direction indicator** — A 30° arc around your in-game minimap follows the player arrow in the upper-left corner of the video. Only the arrow in the video determines the arc’s heading.
-- **Guide radar** — Locate both players on a full map of Teyvat. The uploader’s avatar shows the relative direction and estimated horizontal distance. At close range, ripples point toward the guide. The badge hides when the distance rounds to 0 or 1 m. Check **方向与雷达** for a warning if the two players are on different map layers.
-- **[Guide badge](docs/vision.md#主播徽章)** — Under **跑图辅助 → 方向与雷达**, drag the sliders to compare both opacity settings in real time. The badge defaults to 100% opacity at a distance and 75% within about 23 m. Select **近距离投影** for an eight-second on-screen preview.
-- **[Dialogue assistance](docs/input.md#自动对话)** — In Genshin Impact and Honkai: Star Rail, GuoGuo checks for the continue prompt in two consecutive frames before each click. Regular dialogue clicks can be as little as 70 ms apart. On Genshin Impact’s black narration screens, GuoGuo clicks the gold diamond under **点击后继续** once.
-- **Automatic choice selection** — Enable **自动选择普通选项** separately to press `F` for the game’s default response. GuoGuo retries while choices remain visible, checking two consecutive frames before each press and waiting at least 400 ms between presses. It stops pressing `F` when choices disappear and resumes clicking when the continue prompt returns. Reserve `F` for the game to avoid shortcut conflicts.
+Under **主播徽章**, adjust the two opacity sliders independently. The default is 100% at a distance and 75% within about 23 m. Click **近距离投影** for an eight-second preview.
+
+<img src="docs/assets/tools.png" alt="Direction and radar settings with badge previews at 73 m and 6 m, map downloads and calibration controls." width="880">
+
+For existing maps, use **自动检测** or **选择全图**. You can also [import an offline package](docs/vision.md#定位地图). The full map, city and underground layers come from [BetterGI’s asset repository](https://github.com/babalae/bettergi-libraries) and [NuGet](https://www.nuget.org/packages/BetterGI.Assets.Map/1.0.28).
+
+</details>
+
+### Floating player and saved progress
+
+The player sits in the bottom-left corner by default. Click or drag the progress bar below the title to seek. Click **网页** to switch parts, subtitles or quality. To pick up where you left off, go to **攻略库 → 播放历史** and click **继续播放**. GuoGuo remembers both the part and the playback position.
+
+<img src="docs/assets/player.png" alt="Floating player title bar with a seek bar, play, mute, playback speed and webpage controls." width="760">
+
+**Is the player blocking a button?** Press `0` for immersive mode. The player fades to 24% of its usual opacity and lets clicks through to the game. Direction and radar keep working. Pressing `9` hides the player and suspends minimap tracking.
+
+Under **跑图辅助 → 悬浮窗**, enable **光标挖孔** to leave a clear circle around your pointer. Turn off **固定在左下角** to move or resize the player. You can also enable **跳到对角** to move it to the opposite corner when the pointer enters in immersive mode.
+
+<img src="docs/assets/floating.png" alt="Floating player settings for immersive mode, the pointer cutout and moving to the opposite corner." width="760">
+
+<details>
+<summary>Bilibili sign-in, saved progress and launching the game from GuoGuo</summary>
+
+If a video requires an account, click **登录 B 站** on the home screen, sign in on Bilibili’s official page and click **完成并关闭**. Reopen the video if it was already playing. By default, GuoGuo enables available Chinese subtitles, turns off scrolling comments and selects the highest quality available to your account.
+
+Bookmark videos in the library. GuoGuo saves the current part and position about every 10 seconds and again when you close the player or quit normally. Livestreams cannot resume from a saved position. See the [player guide](docs/player.md).
+
+To launch Genshin Impact from the home screen, select `YuanShen.exe` or `GenshinImpact.exe` under **偏好设置 → 原神程序**.
+
+</details>
+
+### Combat pause
+
+By default, when a caption says “先清怪再出发” (clear the enemies before moving on), GuoGuo pauses the video and dims the player. Press `~` to resume after the fight. To hear the rest of the sentence, try setting **暂停延迟** to `1.5` seconds under **跑图辅助 → 清怪暂停**.
+
+<img src="docs/assets/cues.png" alt="Default pause keywords 暂停 (pause), 清怪 (clear enemies) and 镇守 (guard), with a delay of zero seconds." width="760">
+
+Set up to 10 keywords and a delay of 0–60 seconds. GuoGuo reads webpage captions, SRT, WebVTT and Bilibili JSON. Burned-in subtitles require the Windows Chinese OCR pack. [Caption rules and examples](docs/cues.md)
+
+### Scrolling comments
+
+Enable **跑图辅助 → 弹幕投射**, then press `8` in the game to turn on Bilibili comments. They scroll across the game, passing behind the minimap, radar and player. When you pause the video, the comments freeze in place.
+
+<img src="docs/assets/danmaku.png" alt="Comment overlay set to the top 20% of the game window." width="760">
+
+Choose the top or bottom of the screen under **显示位置**. This example uses the top 20%. **弹幕密度** defaults to 38% and ranges from 5% to 100%. Turn off projection to return comments to the player. Press `8` again to hide them everywhere. [Comment settings](docs/player.md#字幕和弹幕投射)
+
+### Dialogue assistance
+
+Enable dialogue assistance under **跑图辅助 → 自动对话**, then press `-` in Genshin Impact or Honkai: Star Rail to start or stop. GuoGuo clicks when it detects the continue prompt, even with the player closed. It presses `F` to choose the default response only if you separately enable **自动选择普通选项**. [How detection works](docs/input.md#自动对话)
 
 > [!WARNING]
-> Dialogue assistance is off by default. Repeated keypresses may select a subsequent response you didn’t intend. Automated input can also carry account risks. Check the game’s rules and watch the screen. Switching away from the game stops automatic dialogue. Press `Ctrl + Shift + F12` for an emergency stop.
+> Dialogue assistance is off by default. Repeated keypresses can select unintended responses. Automated input can also carry account risks. Check the game’s rules and watch the screen. Switching away from the game stops automatic dialogue. Press `Ctrl + Shift + F12` for an emergency stop.
 
 ## Download
 
-[**GuoGuo v0.2.6**](https://github.com/derpt2023/GuoGuo/releases/tag/v0.2.6) improves scrolling smoothness. Comments now pause with the video and resume from the same spot. You can also adjust the height of the comment area and customize the keywords and delay for combat pauses.
+[**GuoGuo v0.2.6**](https://github.com/derpt2023/GuoGuo/releases/tag/v0.2.6) · [Release notes](docs/releases/0.2.6.md) · [All releases](https://github.com/derpt2023/GuoGuo/releases)
 
 | Portable archive | Target |
 | --- | --- |
@@ -52,27 +112,18 @@ Follow video guides in Genshin Impact. A minimap arc shows the route heading, an
 
 You need Windows 10 or 11, .NET Framework 4.8 or newer, and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The Windows binaries are unsigned. Download them from [GitHub Releases](https://github.com/derpt2023/GuoGuo/releases) and use [SHA256SUMS.txt](https://github.com/derpt2023/GuoGuo/releases/download/v0.2.6/SHA256SUMS.txt) to verify the archive manually.
 
-### In-app updates
+<details>
+<summary>In-app and manual updates</summary>
 
 GuoGuo checks GitHub for the latest stable release at startup by default. Under **偏好设置 → 软件更新**, disable automatic checks or click **检查更新** to check manually. When an update is available, click **下载并更新** and confirm. GuoGuo downloads the archive for your installed architecture, verifies its SHA-256 digest, exits, updates in place and restarts. Your library, preferences and maps stay in place.
 
 If you use v0.2.4 or v0.2.5, you can update directly in the app. For earlier versions or manual updates, exit GuoGuo and extract the entire archive to the original folder so that `GuoGuo.exe` and `GuoGuo.Keys.exe` are updated together.
 
-## Quick start
-
-The launcher uses Simplified Chinese. Labels below match the interface.
-
-1. **Extract the complete archive** to a folder you can write to and run `GuoGuo.exe`. Keep the `UI` folder, DLLs and bundled programs together.
-2. **Open a guide**. Click **登录 B 站** to sign in on Bilibili’s official page, then select **完成并关闭**. Paste a video URL, BV code or livestream link and click **开始跑图**. For local videos, click **本地视频**. H.264 MP4 is recommended.
-3. **Start the game**. Use windowed or borderless mode at 1920 × 1080 for best results. You can select `YuanShen.exe` or `GenshinImpact.exe` under **偏好设置** to launch Genshin Impact manually from the home page. To move or resize the player, turn off **固定在左下角** under **跑图辅助 → 悬浮窗**.
-4. **Calibrate the minimaps**. Set both minimaps north-up. Under **跑图辅助 → 方向与雷达**, select **键鼠布局** for keyboard and mouse or **手柄布局** for a controller. If the video is cropped or letterboxed, select **画面校准** and drag from the minimap’s center to its edge.
-5. **Enable guide radar if needed**. Under **定位地图**, select **下载地图**. The base map, city and underground layers come from [BetterGI’s asset repository](https://github.com/babalae/bettergi-libraries) and [NuGet](https://www.nuget.org/packages/BetterGI.Assets.Map/1.0.28). They take about 45 MB and work offline without installing BetterGI. Use **自动检测** or **选择全图** for existing maps, or **导入离线包** to [import a local package](docs/vision.md#定位地图).
-6. **Return to the game** with the player visible. Press `0` to enter or exit immersive mode. For video parts, subtitles or manual quality selection, exit immersive mode and click **网页** on the player.
-7. **Resume a guide** by clicking **继续播放** under **攻略库 → 播放历史**. GuoGuo updates the same entry with the current part’s URL and playback position about every 10 seconds. It saves again when you close the player or quit GuoGuo normally. After an unexpected exit, playback resumes from the last saved position.
+</details>
 
 ## Default shortcuts
 
-**Start GuoGuo normally**, open a guide and switch to the game. In-game shortcuts use standard privileges by default. You can leave **在其他应用中启用** off. Once you allow automatic dialogue under **跑图辅助 → 自动对话**, you can press `-` in the game to start or stop it even when the player is closed.
+Switch back to the game to use these shortcuts. Use the number row for digits. For `~`, press the key below Esc without Shift.
 
 | Action | Keyboard | Mouse / XInput controller |
 | --- | --- | --- |
@@ -84,17 +135,27 @@ The launcher uses Simplified Chinese. Labels below match the interface.
 | Immersive mode | `0` | LB + X |
 | Automatic dialogue | `-` | LB + Down |
 | Mute | `Ctrl + M` | LB + B |
-| Emergency stop | `Ctrl + Shift + F12` | Back + Start |
+| Stop dialogue, pause playback and exit immersive mode | `Ctrl + Shift + F12` | Back + Start |
 
-On a US keyboard, press the key below Esc without Shift for `~`. Windows may reserve the assigned keys while the game has focus. If they conflict with the game, rebind them under **快捷键**. To control playback from other applications, turn on **在其他应用中启用** on the same page.
+<details>
+<summary>Rebinding controls and troubleshooting in-game shortcuts</summary>
 
-**If the game runs as administrator and shortcuts or automatic dialogue still fail**, select **快捷键 → 启用游戏热键** and verify `GuoGuo.Keys.exe` in the Windows prompt before approving. Only this component requests elevation. It handles all ten in-game actions above, including custom bindings for the keyboard, X1 / X2 mouse buttons and XInput controllers. Changing a binding stops the component. Select **启用游戏热键** to start it again.
+Edit bindings under **快捷键** and click **保存绑定**. In-game shortcuts work with standard privileges by default. You can leave **在其他应用中启用** off. Rebind conflicting keys and reserve `F` for the game.
 
-If you use the component regularly, turn on **快捷键 → 游戏热键兼容组件 → 随锅锅启动** (Start with GuoGuo, off by default). Starting with your next launch, GuoGuo will request Windows approval once each time it opens. If you cancel, regular shortcuts remain available and GuoGuo keeps your preference for the next launch. The switch leaves the current session unchanged and does not configure Windows startup.
+<img src="docs/assets/keys.png" alt="Shortcut editor showing keyboard, mouse and XInput controller bindings for each action and the save button." width="760">
 
-Enabling the component leaves automatic dialogue off until you press `-` in the game. The component then analyzes the screen locally and clicks to continue. It presses `F` only if you also enable **自动选择普通选项**. Switching away from the game, closing the component or revoking dialogue permission stops automatic input. Press `-` again to resume.
+If the game runs as administrator and shortcuts still fail, select **快捷键 → 启用游戏热键**. Check the name and path of `GuoGuo.Keys.exe` in the Windows prompt before approving. Only this component requests elevation. Restart it after changing a binding. [Compatibility and startup options](docs/input.md#游戏以管理员身份运行时)
+
+</details>
 
 ## Privacy and data
+
+GuoGuo processes images locally and does not upload game screenshots. By default, active radar keeps the last 30 seconds of minimap crops. Under **偏好设置 → 本地数据**, set retention to `0` to track in memory only.
+
+Opening a link does not automatically download a video file. WebView2 connects directly to Bilibili and its content services and may cache pages and media. Keep your personal data folder private.
+
+<details>
+<summary>Data locations, cache cleanup and moving your library</summary>
 
 | Data | Default location or use |
 | --- | --- |
@@ -106,13 +167,13 @@ Enabling the component leaves automatic dialogue off until you press `-` in the 
 | Selected data location | `%LOCALAPPDATA%\GuoGuo\location.txt` after a change |
 | Local videos, subtitles and manually selected maps | Original files stay in place. History contains paths or URLs |
 
-**Opening a link does not automatically save a video file.** WebView2 may cache page content and media. Confirming **×** in the library removes the entry, its progress and any bookmark. Local files and browser caches stay in place.
+Confirming **×** in the library removes the entry, its progress and any bookmark. Local files and browser caches stay in place.
 
-**Capture retention** is under **偏好设置 → 本地数据**. Active radar saves at most one pair of minimap crops per second. The default retention period is 30 seconds, with a maximum of 120 seconds. Choose 0 to keep tracking without saving images. While running, GuoGuo regularly removes expired images and enforces limits of 120 pairs and 32 MiB. Locked files may take longer to clear.
+Radar saves at most one pair of minimap crops per second. The longest retention setting is 120 seconds. While running, GuoGuo removes expired images and enforces limits of 120 pairs and 32 MiB. Locked files may take longer to clear.
 
-**Storage changes** take effect on restart. Choosing a new directory copies the library. You can also switch to an existing library. The original folder remains intact and browser sessions stay with their original profile. Keep your personal data folder private.
+**Storage changes** take effect on restart. Choosing a new directory copies the library. You can also switch to an existing library. The original folder remains intact and browser sessions stay with their original profile.
 
-GuoGuo processes images locally and does not upload game screenshots. WebView2 connects directly to Bilibili and its content services. Bilibili controls session expiry.
+</details>
 
 ## Build from source
 
@@ -127,22 +188,16 @@ Use `-Arch x86` or `-Arch arm64` to change targets. See [development notes](docs
 
 ## Known limitations
 
-- Direction and radar require the game in the foreground and the player visible. Exclusive fullscreen, obstructions, low resolution or rotating minimaps can interfere with detection. Indicators hide when readings are unreliable.
-- The full map covers only the regions shown in that file. Distance is a horizontal estimate that ignores elevation and detours. Underground or layered terrain can produce false matches.
-- Combat pause accepts webpage captions, SRT, WebVTT and Bilibili JSON. Burned-in subtitles require Windows Chinese OCR. Duplicated, obscured or missing text may produce false or missed pauses.
-- Video quality, account sessions and comments depend on site permissions, page structure and connectivity. Public uploader avatars are fetched from Bilibili for the current player. With a canvas renderer, the public comments for that episode may differ from your personal filters.
+- Direction and radar require the game in the foreground and the player visible. Exclusive fullscreen, obstructions, low resolution and rotating minimaps can interfere. Layered terrain can cause false matches. Distance ignores elevation and detours.
+- Missing, obscured or repeated captions may cause missed or unwanted pauses. Livestream controls depend on the site’s player.
+- Quality, sign-in and comments depend on site permissions, page structure and connectivity. GuoGuo fetches public uploader avatars as needed. Public comment lists may differ from your personal filters.
 
 ## Documentation
 
-<img src="docs/assets/tools.png" alt="Direction and radar settings with side-by-side opacity previews for normal and close-range guide badges" width="840">
-
 | Topic | Guides in Simplified Chinese |
 | --- | --- |
+| Getting started | [Quick start for the portable app](docs/QuickStart.txt) · [Download and updates](#download) |
 | Playback and captions | [Floating player](docs/player.md) · [Combat pause](docs/cues.md) |
 | Navigation | [Calibration and guide radar](docs/vision.md) |
 | Input | [Shortcuts, controllers and automatic dialogue](docs/input.md) |
 | Development | [Build from source](#build-from-source) · [Modules, build and tests](docs/development.md) |
-
-## References
-
-The feature set draws on [Lanren Mabao](https://www.bilibili.com/toy/mabao) and its [video demonstration](https://www.bilibili.com/video/BV1ssmozgE9k/). [BetterGI](https://www.bettergi.com/quickstart.html) informed the launcher and map positioning. [MailX](https://github.com/GuqierMcl/MailX) inspired the documentation and commit style. GuoGuo is an independent, unofficial tool.
